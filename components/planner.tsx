@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowDownRight,
   Calendar,
@@ -8,6 +9,7 @@ import {
   ChevronRight,
   CircleDollarSign,
   CreditCard,
+  LogOut,
   Mail,
   Plus,
   Receipt,
@@ -45,17 +47,44 @@ import {
   movement,
   shiftMonth,
   summarize,
+  forgetLocalLedger,
+  loadLocalLedger,
+  seedLedger,
   todayInSaoPaulo,
   type Entry,
+  type Ledger,
   type MonthPlan,
   type Movement,
   type Summary,
 } from "@/lib/plan";
-import { getServerSnapshot, getSnapshot, subscribe, updateLedger } from "@/lib/store";
+import { createClient } from "@/lib/supabase/client";
+import { useLedger, type SaveStatus } from "@/lib/sync";
+
+const noSubscription = () => () => {};
 
 type Cursor = { year: number; month: number };
 
-export function Planner({ initialToday }: { initialToday: SimpleDate }) {
+export function Planner({
+  initialToday,
+  initialLedger,
+  userId,
+  email,
+}: {
+  initialToday: SimpleDate;
+  initialLedger: Ledger | null;
+  userId: string;
+  email: string;
+}) {
+  const { ledger, update: updateLedger, status, retry } = useLedger(
+    initialLedger ?? seedLedger(),
+    userId,
+  );
+  const hasLocal = useSyncExternalStore(
+    noSubscription,
+    () => initialLedger === null && loadLocalLedger() !== null,
+    () => false,
+  );
+  const [importDismissed, setImportDismissed] = useState(false);
   const [today, setToday] = useState(initialToday);
   const [cursor, setCursor] = useState<Cursor>({
     year: initialToday.year,
@@ -68,7 +97,6 @@ export function Planner({ initialToday }: { initialToday: SimpleDate }) {
     setToday(now);
     setCursor({ year: now.year, month: now.month });
   }
-  const { ledger, saveFailed } = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const [dialog, setDialog] = useState<null | "income" | "expense">(null);
   const [confirm, setConfirm] = useState<null | "copy" | "clear">(null);
 
@@ -155,11 +183,46 @@ export function Planner({ initialToday }: { initialToday: SimpleDate }) {
           </div>
         </header>
 
-        {saveFailed ? (
-          <p role="alert" className="text-sm text-clay">
-            Não consegui salvar neste navegador. Dá para continuar, mas atualizar a página perde a
-            última mudança.
+        {status === "error" ? (
+          <p role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-clay">
+            Não consegui salvar a última mudança. Confira a internet.
+            <button type="button" className="font-medium underline underline-offset-2" onClick={retry}>
+              Tentar de novo
+            </button>
           </p>
+        ) : null}
+
+        {hasLocal && !importDismissed ? (
+          <div className="flex flex-col gap-3 rounded-[28px] border border-line bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-semibold">Achei números salvos neste navegador</p>
+              <p className="text-sm text-mist">
+                São da versão sem login. Dá pra trazer tudo pra sua conta, com cartões e lançamentos.
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 rounded-full"
+                onClick={() => setImportDismissed(true)}
+              >
+                Agora não
+              </Button>
+              <Button
+                type="button"
+                className="h-10 rounded-full"
+                onClick={() => {
+                  const local = loadLocalLedger();
+                  if (local) updateLedger(() => local);
+                  forgetLocalLedger();
+                  setImportDismissed(true);
+                }}
+              >
+                Trazer pra minha conta
+              </Button>
+            </div>
+          </div>
         ) : null}
 
         <Tabs
@@ -167,6 +230,7 @@ export function Planner({ initialToday }: { initialToday: SimpleDate }) {
           onValueChange={(value) => setTab(value as "month" | "cards")}
           className="gap-6"
         >
+          <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList className="h-12 w-full rounded-full border border-line bg-white p-1 sm:w-fit">
             <TabsTrigger
               value="month"
@@ -183,6 +247,8 @@ export function Planner({ initialToday }: { initialToday: SimpleDate }) {
               Cartões
             </TabsTrigger>
           </TabsList>
+          <AccountMenu email={email} status={status} />
+          </div>
 
           <TabsContent value="month" className="flex flex-col gap-6 text-base">
         <section>
@@ -249,7 +315,7 @@ export function Planner({ initialToday }: { initialToday: SimpleDate }) {
         </Tabs>
 
         <p className="pb-4 text-sm text-mist">
-          Os números ficam salvos neste navegador, neste aparelho.
+          Os números ficam salvos na sua conta. Abre igual no celular e no computador.
         </p>
       </div>
 
@@ -280,6 +346,55 @@ export function Planner({ initialToday }: { initialToday: SimpleDate }) {
           onConfirm={confirm === "copy" ? copyPrevious : clearMonth}
         />
       ) : null}
+    </div>
+  );
+}
+
+function AccountMenu({ email, status }: { email: string; status: SaveStatus }) {
+  const router = useRouter();
+  const [leaving, setLeaving] = useState(false);
+
+  async function signOut() {
+    setLeaving(true);
+    await createClient().auth.signOut();
+    router.replace("/login");
+    router.refresh();
+  }
+
+  return (
+    <div className="flex items-center gap-3 text-sm">
+      <span
+        role="status"
+        className={cn("text-mist", status === "error" && "text-clay")}
+      >
+        {status === "saving" ? "Salvando…" : status === "error" ? "Não salvou" : "Salvo"}
+      </span>
+      <Popover>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="outline"
+              className="h-10 max-w-[14rem] rounded-full border-line bg-white px-4 text-ink hover:bg-white"
+            />
+          }
+        >
+          <span className="truncate">{email}</span>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-64 rounded-2xl p-3">
+          <p className="px-1 text-xs text-mist">Conectado como</p>
+          <p className="truncate px-1 font-medium">{email}</p>
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-3 h-10 w-full rounded-full text-clay hover:text-clay"
+            disabled={leaving || status === "saving"}
+            onClick={signOut}
+          >
+            <LogOut aria-hidden />
+            {leaving ? "Saindo…" : "Sair"}
+          </Button>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

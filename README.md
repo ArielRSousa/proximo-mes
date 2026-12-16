@@ -14,9 +14,11 @@ A aba **Cartões** guarda cada cartão com limite, dia de fechamento e dia de ve
 - Um gasto fixo pode ser pago com um cartão (campo "Pago com"). Aí ele deixa de sair no próprio dia e entra na fatura desse cartão que vence no mesmo mês. Ele só ocupa limite na próxima fatura em aberto; os meses seguintes ainda são plano.
 - A fatura que vence num mês entra na aba **Mês**, no dia do vencimento, e sai do que sobra para o próximo mês.
 
-Os números ficam neste navegador, neste aparelho. Trocar de navegador ou de aparelho começa de novo.
+## Conta
 
-Dezembro de 2026 abre com os números da tela original: duas rendas somando R$ 1.000,00, um gasto fixo de R$ 322,00 e reserva de R$ 100,00. O nome e o dia do gasto fixo dão para editar — na tela original só aparecia o total.
+Entrar pede email e senha (Supabase Auth). Os números ficam salvos na conta, numa linha da tabela `ledgers` por pessoa, e abrem igual em qualquer aparelho. Cada conta só lê e grava a própria linha (row level security). Quem já tinha números guardados no navegador, da versão sem login, vê um aviso para trazê-los para a conta.
+
+Uma conta nova começa em dezembro de 2026 com os números da tela original: duas rendas somando R$ 1.000,00, um gasto fixo de R$ 322,00 e reserva de R$ 100,00.
 
 ## Rodar
 
@@ -26,3 +28,20 @@ npm run dev
 ```
 
 Abre em [http://127.0.0.1:4187](http://127.0.0.1:4187).
+
+O app já aponta para o projeto Supabase `proximo-mes`. Para usar outro projeto, rode a migration de `supabase/migrations/` nele e defina:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
+
+A chave publicável é feita para ir ao navegador; quem protege os dados é a row level security.
+
+## Publicar na Vercel
+
+```bash
+npx vercel@latest deploy --prod
+```
+
+Depois, no Supabase (Authentication → URL Configuration), coloque o endereço da Vercel em **Site URL** e adicione `https://<seu-app>.vercel.app/auth/callback` em **Redirect URLs**, para o link de confirmação do email voltar para o app.

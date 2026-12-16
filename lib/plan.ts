@@ -222,31 +222,31 @@ function isPlan(value: unknown): value is MonthPlan {
   );
 }
 
-export function loadLedger(): Ledger | null {
+export function parseLedger(value: unknown): Ledger | null {
+  if (!value || typeof value !== "object" || !("months" in value)) return null;
+  const months = (value as Ledger).months;
+  if (!months || typeof months !== "object") return null;
+  for (const plan of Object.values(months)) {
+    if (!isPlan(plan)) return null;
+  }
+  const { cards = [], purchases = [] } = value as Partial<Ledger>;
+  if (!Array.isArray(cards) || !cards.every(isCard)) return null;
+  if (!Array.isArray(purchases) || !purchases.every(isPurchase)) return null;
+  return { months, cards, purchases };
+}
+
+/** Data saved by the version of the app that kept everything in the browser. */
+export function loadLocalLedger(): Ledger | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || !("months" in parsed)) return null;
-    const months = (parsed as Ledger).months;
-    if (!months || typeof months !== "object") return null;
-    for (const plan of Object.values(months)) {
-      if (!isPlan(plan)) return null;
-    }
-    const { cards = [], purchases = [] } = parsed as Partial<Ledger>;
-    if (!Array.isArray(cards) || !cards.every(isCard)) return null;
-    if (!Array.isArray(purchases) || !purchases.every(isPurchase)) return null;
-    return { months, cards, purchases };
+    return raw ? parseLedger(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
 }
 
-export function saveLedger(ledger: Ledger): boolean {
+export function forgetLocalLedger() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(ledger));
-    return true;
-  } catch {
-    return false;
-  }
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {}
 }
