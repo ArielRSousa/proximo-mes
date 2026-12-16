@@ -6,6 +6,7 @@ export type Entry = {
   name: string;
   amount: number;
   day: number;
+  cardId?: string;
 };
 
 export type MonthPlan = {
@@ -135,7 +136,7 @@ export function clonePlan(plan: MonthPlan): MonthPlan {
 export function summarize(plan: MonthPlan, bills: Bill[] = []): Summary {
   const income = round2(plan.incomes.reduce((sum, entry) => sum + entry.amount, 0));
   const fixed = round2(plan.expenses.reduce((sum, entry) => sum + entry.amount, 0));
-  const cards = round2(bills.reduce((sum, bill) => sum + bill.total, 0));
+  const cards = round2(bills.reduce((sum, bill) => sum + bill.total - bill.fixedTotal, 0));
   const reserve = round2(Math.max(0, plan.reserve));
   const free = round2(income - fixed - cards - reserve);
   const fixedShare = income > 0 ? fixed / income : 0;
@@ -162,7 +163,9 @@ export function movement(
 ): Movement {
   const events = [
     ...plan.incomes.map((entry) => ({ ...entry, kind: "income" as const })),
-    ...plan.expenses.map((entry) => ({ ...entry, kind: "expense" as const })),
+    ...plan.expenses
+      .filter((entry) => !bills.some((bill) => bill.card.id === entry.cardId))
+      .map((entry) => ({ ...entry, kind: "expense" as const })),
     ...bills.map((bill) => ({
       id: `bill-${bill.card.id}-${bill.key}`,
       name: `Fatura ${bill.card.name}`,
@@ -201,7 +204,8 @@ function isEntry(value: unknown): value is Entry {
     typeof entry.amount === "number" &&
     Number.isFinite(entry.amount) &&
     typeof entry.day === "number" &&
-    Number.isFinite(entry.day)
+    Number.isFinite(entry.day) &&
+    (entry.cardId === undefined || typeof entry.cardId === "string")
   );
 }
 

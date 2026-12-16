@@ -1,5 +1,5 @@
 import { round2 } from "@/lib/money";
-import { clampDay, monthKey, shiftMonth } from "@/lib/plan";
+import { clampDay, monthKey, shiftMonth, type MonthPlan } from "@/lib/plan";
 
 export const CARD_COLORS = {
   roxo: { label: "Roxo", bg: "#5b2a86", soft: "#efe7f6" },
@@ -35,8 +35,11 @@ export type Purchase = {
 
 export type SimpleDate = { year: number; month: number; day: number };
 
+export type Months = Record<string, MonthPlan>;
+
 export type Installment = {
   purchase: Purchase;
+  fixed: boolean;
   index: number;
   count: number;
   amount: number;
@@ -52,6 +55,7 @@ export type Bill = {
   due: SimpleDate;
   items: Installment[];
   total: number;
+  fixedTotal: number;
   paid: boolean;
 };
 
@@ -110,8 +114,44 @@ export function installmentsOf(card: Card, purchase: Purchase): Installment[] {
   return Array.from({ length: count }, (_, index) => {
     const { year, month } = shiftMonth(first.year, first.month, index);
     const share = index === count - 1 ? cents - each * (count - 1) : each;
-    return { purchase, index, count, amount: share / 100, year, month };
+    return { purchase, fixed: false, index, count, amount: share / 100, year, month };
   });
+}
+
+/** Fixed expenses of a month assigned to the card are charged on that month's bill. */
+function fixedCharges(card: Card, months: Months): Installment[] {
+  return Object.entries(months).flatMap(([key, plan]) => {
+    const [year, month] = key.split("-").map(Number);
+    return plan.expenses
+      .filter((entry) => entry.cardId === card.id)
+      .map((entry) => ({
+        purchase: {
+          id: entry.id,
+          cardId: card.id,
+          description: entry.name,
+          amount: entry.amount,
+          installments: 1,
+          date: dateKey({ year, month, day: 1 }),
+          person: "",
+          settled: false,
+        },
+        fixed: true,
+        index: 0,
+        count: 1,
+        amount: entry.amount,
+        year,
+        month,
+      }));
+  });
+}
+
+function chargesOf(card: Card, purchases: Purchase[], months: Months): Installment[] {
+  return [
+    ...purchases
+      .filter((purchase) => purchase.cardId === card.id)
+      .flatMap((purchase) => installmentsOf(card, purchase)),
+    ...fixedCharges(card, months),
+  ];
 }
 
 function isPaid(card: Card, year: number, month: number, today: SimpleDate): boolean {
@@ -122,13 +162,12 @@ function isPaid(card: Card, year: number, month: number, today: SimpleDate): boo
 export function billFor(
   card: Card,
   purchases: Purchase[],
+  months: Months,
   year: number,
   month: number,
   today: SimpleDate,
 ): Bill {
-  const items = purchases
-    .filter((purchase) => purchase.cardId === card.id)
-    .flatMap((purchase) => installmentsOf(card, purchase))
+  const items = chargesOf(card, purchases, months)
     .filter((item) => item.year === year && item.month === month)
     .sort((a, b) => (a.purchase.date < b.purchase.date ? 1 : -1));
   return {
@@ -139,41 +178,44 @@ export function billFor(
     due: dueDate(card, year, month),
     items,
     total: round2(items.reduce((sum, item) => sum + item.amount, 0)),
+    fixedTotal: round2(items.filter((item) => item.fixed).reduce((sum, item) => sum + item.amount, 0)),
     paid: isPaid(card, year, month, today),
   };
 }
 
 /** The nearest bill not yet due and not marked as paid. */
-export function nextBill(card: Card, purchases: Purchase[], today: SimpleDate): Bill {
+export function nextBill(card: Card, purchases: Purchase[], months: Months, today: SimpleDate): Bill {
   let cursor = { year: today.year, month: today.month };
   if (daysBetween(today, dueDate(card, cursor.year, cursor.month)) < 0) {
     cursor = shiftMonth(cursor.year, cursor.month, 1);
   }
   for (let step = 0; step < 24; step++) {
-    const bill = billFor(card, purchases, cursor.year, cursor.month, today);
+    const bill = billFor(card, purchases, months, cursor.year, cursor.month, today);
     if (!bill.paid) return bill;
     cursor = shiftMonth(cursor.year, cursor.month, 1);
   }
-  return billFor(card, purchases, cursor.year, cursor.month, today);
+  return billFor(card, purchases, months, cursor.year, cursor.month, today);
 }
 
-export function usedLimit(card: Card, purchases: Purchase[], today: SimpleDate): number {
-  const open = purchases
-    .filter((purchase) => purchase.cardId === card.id)
-    .flatMap((purchase) => installmentsOf(card, purchase))
-    .filter((item) => !isPaid(card, item.year, item.month, today));
+/** Fixed charges only hold limit on the next bill; later months are plans, not charges yet. */
+export function usedLimit(card: Card, purchases: Purchase[], months: Months, today: SimpleDate): number {
+  const upcoming = nextBill(card, purchases, months, today).key;
+  const open = chargesOf(card, purchases, months)
+    .filter((item) => !isPaid(card, item.year, item.month, today))
+    .filter((item) => !item.fixed || monthKey(item.year, item.month) <= upcoming);
   return round2(open.reduce((sum, item) => sum + item.amount, 0));
 }
 
 export function billsDueIn(
   cards: Card[],
   purchases: Purchase[],
+  months: Months,
   year: number,
   month: number,
   today: SimpleDate,
 ): Bill[] {
   return cards
-    .map((card) => billFor(card, purchases, year, month, today))
+    .map((card) => billFor(card, purchases, months, year, month, today))
     .filter((bill) => bill.total > 0);
 }
 

@@ -28,6 +28,7 @@ import {
   usedLimit,
   type Card,
   type CardColor,
+  type Months,
   type Purchase,
   type SimpleDate,
 } from "@/lib/cards";
@@ -126,6 +127,7 @@ export function CardsView({
               key={card.id}
               card={card}
               purchases={purchases}
+              months={ledger.months}
               today={today}
               onEdit={() => setEditing(card)}
               onLaunch={() => setLaunch({ cardId: card.id })}
@@ -234,6 +236,17 @@ export function CardsView({
           onDelete={(id) => {
             onUpdate((current) => ({
               ...current,
+              months: Object.fromEntries(
+                Object.entries(current.months).map(([key, plan]) => [
+                  key,
+                  {
+                    ...plan,
+                    expenses: plan.expenses.map((entry) =>
+                      entry.cardId === id ? { ...entry, cardId: undefined } : entry,
+                    ),
+                  },
+                ]),
+              ),
               cards: current.cards.filter((card) => card.id !== id),
               purchases: current.purchases.filter((purchase) => purchase.cardId !== id),
             }));
@@ -259,6 +272,7 @@ export function CardsView({
 function CardTile({
   card,
   purchases,
+  months,
   today,
   onEdit,
   onLaunch,
@@ -266,16 +280,17 @@ function CardTile({
 }: {
   card: Card;
   purchases: Purchase[];
+  months: Months;
   today: SimpleDate;
   onEdit: () => void;
   onLaunch: () => void;
   onTogglePaid: (billKey: string, paid: boolean) => void;
 }) {
   const color = CARD_COLORS[card.color];
-  const used = usedLimit(card, purchases, today);
+  const used = usedLimit(card, purchases, months, today);
   const available = round2(card.limit - used);
   const share = card.limit > 0 ? Math.min(1, used / card.limit) : used > 0 ? 1 : 0;
-  const bill = nextBill(card, purchases, today);
+  const bill = nextBill(card, purchases, months, today);
   const days = daysBetween(today, bill.due);
   const urgent = bill.total > 0 && days <= 3;
   const landing = billMonthFor(card, today);
@@ -350,6 +365,16 @@ function CardTile({
               ? ` · ${bill.items.length} ${bill.items.length === 1 ? "lançamento" : "lançamentos"}`
               : ""}
           </p>
+          {bill.fixedTotal > 0 ? (
+            <p className="mt-1 text-sm text-mist">
+              Inclui {formatMoney(bill.fixedTotal)} de gastos fixos:{" "}
+              {bill.items
+                .filter((item) => item.fixed)
+                .map((item) => item.purchase.description)
+                .join(", ")}
+              .
+            </p>
+          ) : null}
           {bill.total > 0 ? (
             <Button
               type="button"

@@ -29,7 +29,8 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CardsView } from "@/components/cards";
-import { billsDueIn, debts, type Bill, type SimpleDate } from "@/lib/cards";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CARD_COLORS, billsDueIn, debts, type Bill, type Card, type SimpleDate } from "@/lib/cards";
 import { formatEditable, formatMoney, parseMoney } from "@/lib/money";
 import {
   MONTHS,
@@ -73,7 +74,7 @@ export function Planner({ initialToday }: { initialToday: SimpleDate }) {
 
   const key = monthKey(cursor.year, cursor.month);
   const plan = ledger.months[key] ?? emptyPlan();
-  const bills = billsDueIn(ledger.cards, ledger.purchases, cursor.year, cursor.month, today);
+  const bills = billsDueIn(ledger.cards, ledger.purchases, ledger.months, cursor.year, cursor.month, today);
   const summary = summarize(plan, bills);
   const flow = movement(plan, cursor.year, cursor.month, bills);
   const owed = debts(ledger.purchases);
@@ -222,6 +223,7 @@ export function Planner({ initialToday }: { initialToday: SimpleDate }) {
             dayLabel="Vence"
             icon={<Receipt className="size-5" aria-hidden />}
             entries={plan.expenses}
+            cards={ledger.cards}
             maxDay={maxDay}
             onAdd={() => setDialog("expense")}
             onChange={(id, patch) => updateEntry("expenses", id, patch)}
@@ -254,6 +256,7 @@ export function Planner({ initialToday }: { initialToday: SimpleDate }) {
       {dialog ? (
         <EntryDialog
           kind={dialog}
+          cards={dialog === "expense" ? ledger.cards : []}
           maxDay={maxDay}
           onClose={() => setDialog(null)}
           onAdd={(entry) => {
@@ -403,6 +406,7 @@ function EntryCard({
   dayLabel,
   icon,
   entries,
+  cards = [],
   maxDay,
   onAdd,
   onChange,
@@ -416,6 +420,7 @@ function EntryCard({
   dayLabel: string;
   icon: ReactNode;
   entries: Entry[];
+  cards?: Card[];
   maxDay: number;
   onAdd: () => void;
   onChange: (id: string, patch: Partial<Entry>) => void;
@@ -451,13 +456,28 @@ function EntryCard({
                 value={entry.name}
                 onCommit={(name) => onChange(entry.id, { name })}
               />
-              <div className="flex items-center justify-end gap-3 sm:gap-4">
-                <DayInput
-                  label={dayLabel}
-                  day={entry.day}
-                  max={maxDay}
-                  onChange={(day) => onChange(entry.id, { day })}
-                />
+              <div className="flex flex-wrap items-center justify-end gap-3 sm:flex-nowrap sm:gap-4">
+                {cards.length > 0 ? (
+                  <PaySelect
+                    cards={cards}
+                    value={entry.cardId}
+                    onChange={(cardId) => onChange(entry.id, { cardId })}
+                  />
+                ) : null}
+                {cards.some((card) => card.id === entry.cardId) ? (
+                  <span className="text-right text-[13px] leading-tight text-mist">
+                    Na fatura
+                    <br />
+                    dia {cards.find((card) => card.id === entry.cardId)?.dueDay}
+                  </span>
+                ) : (
+                  <DayInput
+                    label={dayLabel}
+                    day={entry.day}
+                    max={maxDay}
+                    onChange={(day) => onChange(entry.id, { day })}
+                  />
+                )}
                 <InlineAmount
                   value={entry.amount}
                   onCommit={(amount) => onChange(entry.id, { amount })}
@@ -478,6 +498,49 @@ function EntryCard({
         </ul>
       )}
     </section>
+  );
+}
+
+const NO_CARD = "none";
+
+function PaySelect({
+  cards,
+  value,
+  onChange,
+}: {
+  cards: Card[];
+  value?: string;
+  onChange: (cardId: string | undefined) => void;
+}) {
+  const current = cards.some((card) => card.id === value) ? value! : NO_CARD;
+  const items = [
+    { value: NO_CARD, label: "Pix ou débito" },
+    ...cards.map((card) => ({ value: card.id, label: card.name })),
+  ];
+  return (
+    <Select
+      items={items}
+      value={current}
+      onValueChange={(next) => onChange(next && next !== NO_CARD ? String(next) : undefined)}
+    >
+      <SelectTrigger aria-label="Pago com" className="h-10 max-w-32 min-w-0 rounded-2xl border-[#e4ece7] bg-[#f6f8f6] sm:max-w-none sm:min-w-36">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.value !== NO_CARD ? (
+              <span
+                className="size-2.5 rounded-full"
+                style={{ background: CARD_COLORS[cards.find((card) => card.id === item.value)!.color].bg }}
+                aria-hidden
+              />
+            ) : null}
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -845,11 +908,13 @@ function DayInput({
 
 function EntryDialog({
   kind,
+  cards,
   maxDay,
   onClose,
   onAdd,
 }: {
   kind: "income" | "expense";
+  cards: Card[];
   maxDay: number;
   onClose: () => void;
   onAdd: (entry: Entry) => void;
@@ -858,8 +923,10 @@ function EntryDialog({
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [day, setDay] = useState(kind === "income" ? "5" : "10");
+  const [cardId, setCardId] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const income = kind === "income";
+  const onCard = cards.some((card) => card.id === cardId);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -873,7 +940,7 @@ function EntryDialog({
       setError("O valor precisa ser maior que zero.");
       return;
     }
-    if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > maxDay) {
+    if (!onCard && (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > maxDay)) {
       setError(`O dia fica entre 1 e ${maxDay}.`);
       return;
     }
@@ -881,7 +948,8 @@ function EntryDialog({
       id: crypto.randomUUID(),
       name: name.trim().slice(0, 60),
       amount: parsed,
-      day: dayNumber,
+      day: onCard ? Math.min(maxDay, Math.max(1, dayNumber || 1)) : dayNumber,
+      ...(onCard ? { cardId } : {}),
     });
   }
 
@@ -909,6 +977,18 @@ function EntryDialog({
               onChange={(event) => setName(event.target.value)}
             />
           </div>
+          {cards.length > 0 ? (
+            <div className="grid gap-2">
+              <Label>Pago com</Label>
+              <PaySelect cards={cards} value={cardId} onChange={setCardId} />
+              {onCard ? (
+                <p className="text-sm text-mist">
+                  Entra na fatura do {cards.find((card) => card.id === cardId)?.name}, que vence dia{" "}
+                  {cards.find((card) => card.id === cardId)?.dueDay}.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-2">
               <Label htmlFor={`${formId}-amount`}>Valor</Label>
@@ -921,16 +1001,18 @@ function EntryDialog({
                 onChange={(event) => setAmount(event.target.value)}
               />
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor={`${formId}-day`}>Dia</Label>
-              <Input
-                id={`${formId}-day`}
-                inputMode="numeric"
-                value={day}
-                autoComplete="off"
-                onChange={(event) => setDay(event.target.value.replace(/\D/g, "").slice(0, 2))}
-              />
-            </div>
+            {onCard ? null : (
+              <div className="grid gap-2">
+                <Label htmlFor={`${formId}-day`}>Dia</Label>
+                <Input
+                  id={`${formId}-day`}
+                  inputMode="numeric"
+                  value={day}
+                  autoComplete="off"
+                  onChange={(event) => setDay(event.target.value.replace(/\D/g, "").slice(0, 2))}
+                />
+              </div>
+            )}
           </div>
           {error ? (
             <p role="alert" className="text-sm text-clay">
