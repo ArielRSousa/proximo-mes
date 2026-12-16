@@ -2,11 +2,11 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 
 import { Planner } from "@/components/planner";
-import { monthInSaoPaulo } from "@/lib/plan";
+import { todayInSaoPaulo } from "@/lib/plan";
 
 async function CurrentMonth() {
   await connection();
-  return <Planner initialToday={monthInSaoPaulo(new Date())} />;
+  return <Planner initialToday={todayInSaoPaulo(new Date())} />;
 }
 
 export default function Home() {

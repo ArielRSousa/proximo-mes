@@ -1,3 +1,4 @@
+import { isCard, isPurchase, type Bill, type Card, type Purchase } from "@/lib/cards";
 import { round2 } from "@/lib/money";
 
 export type Entry = {
@@ -15,11 +16,14 @@ export type MonthPlan = {
 
 export type Ledger = {
   months: Record<string, MonthPlan>;
+  cards: Card[];
+  purchases: Purchase[];
 };
 
 export type Summary = {
   income: number;
   fixed: number;
+  cards: number;
   reserve: number;
   free: number;
   fixedShare: number;
@@ -29,7 +33,7 @@ export type Summary = {
 export type Beat = {
   id: string;
   day: number;
-  kind: "income" | "expense";
+  kind: "income" | "expense" | "card";
   name: string;
   amount: number;
   balance: number;
@@ -58,15 +62,15 @@ export const MONTHS = [
 
 const STORAGE_KEY = "proximo-mes.v1";
 
-export function monthInSaoPaulo(date: Date): { year: number; month: number } {
+export function todayInSaoPaulo(date: Date): { year: number; month: number; day: number } {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Sao_Paulo",
     year: "numeric",
     month: "numeric",
+    day: "numeric",
   }).formatToParts(date);
-  const year = Number(parts.find((part) => part.type === "year")?.value);
-  const month = Number(parts.find((part) => part.type === "month")?.value);
-  return { year, month };
+  const pick = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+  return { year: pick("year"), month: pick("month"), day: pick("day") };
 }
 
 export function monthKey(year: number, month: number): string {
@@ -110,6 +114,8 @@ export function seedLedger(): Ledger {
         reserve: 100,
       },
     },
+    cards: [],
+    purchases: [],
   };
 }
 
@@ -126,14 +132,15 @@ export function clonePlan(plan: MonthPlan): MonthPlan {
   };
 }
 
-export function summarize(plan: MonthPlan): Summary {
+export function summarize(plan: MonthPlan, bills: Bill[] = []): Summary {
   const income = round2(plan.incomes.reduce((sum, entry) => sum + entry.amount, 0));
   const fixed = round2(plan.expenses.reduce((sum, entry) => sum + entry.amount, 0));
+  const cards = round2(bills.reduce((sum, bill) => sum + bill.total, 0));
   const reserve = round2(Math.max(0, plan.reserve));
-  const free = round2(income - fixed - reserve);
+  const free = round2(income - fixed - cards - reserve);
   const fixedShare = income > 0 ? fixed / income : 0;
   const reserveShare = income > 0 ? Math.max(0, Math.min(1, reserve / income)) : reserve > 0 ? 1 : 0;
-  return { income, fixed, reserve, free, fixedShare, reserveShare };
+  return { income, fixed, cards, reserve, free, fixedShare, reserveShare };
 }
 
 export function incomeShareLabel(summary: Summary): string {
@@ -147,10 +154,22 @@ export function commitmentLabel(count: number): string {
   return `${count} compromissos`;
 }
 
-export function movement(plan: MonthPlan, year: number, month: number): Movement {
+export function movement(
+  plan: MonthPlan,
+  year: number,
+  month: number,
+  bills: Bill[] = [],
+): Movement {
   const events = [
     ...plan.incomes.map((entry) => ({ ...entry, kind: "income" as const })),
     ...plan.expenses.map((entry) => ({ ...entry, kind: "expense" as const })),
+    ...bills.map((bill) => ({
+      id: `bill-${bill.card.id}-${bill.key}`,
+      name: `Fatura ${bill.card.name}`,
+      amount: bill.total,
+      day: bill.due.day,
+      kind: "card" as const,
+    })),
   ]
     .map((entry) => ({ ...entry, day: clampDay(entry.day, year, month) }))
     .sort((a, b) => a.day - b.day || (a.kind === b.kind ? 0 : a.kind === "income" ? -1 : 1));
@@ -210,7 +229,10 @@ export function loadLedger(): Ledger | null {
     for (const plan of Object.values(months)) {
       if (!isPlan(plan)) return null;
     }
-    return { months };
+    const { cards = [], purchases = [] } = parsed as Partial<Ledger>;
+    if (!Array.isArray(cards) || !cards.every(isCard)) return null;
+    if (!Array.isArray(purchases) || !purchases.every(isPurchase)) return null;
+    return { months, cards, purchases };
   } catch {
     return null;
   }

@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
+  CreditCard,
   Mail,
   Plus,
   Receipt,
@@ -26,6 +27,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CardsView } from "@/components/cards";
+import { billsDueIn, debts, type Bill, type SimpleDate } from "@/lib/cards";
 import { formatEditable, formatMoney, parseMoney } from "@/lib/money";
 import {
   MONTHS,
@@ -35,12 +39,12 @@ import {
   emptyPlan,
   hasContent,
   incomeShareLabel,
-  monthInSaoPaulo,
   monthKey,
   monthPhrase,
   movement,
   shiftMonth,
   summarize,
+  todayInSaoPaulo,
   type Entry,
   type MonthPlan,
   type Movement,
@@ -50,14 +54,18 @@ import { getServerSnapshot, getSnapshot, subscribe, updateLedger } from "@/lib/s
 
 type Cursor = { year: number; month: number };
 
-export function Planner({ initialToday }: { initialToday: Cursor }) {
+export function Planner({ initialToday }: { initialToday: SimpleDate }) {
   const [today, setToday] = useState(initialToday);
-  const [cursor, setCursor] = useState<Cursor>(initialToday);
+  const [cursor, setCursor] = useState<Cursor>({
+    year: initialToday.year,
+    month: initialToday.month,
+  });
+  const [tab, setTab] = useState<"month" | "cards">("month");
 
   function goToToday() {
-    const now = monthInSaoPaulo(new Date());
+    const now = todayInSaoPaulo(new Date());
     setToday(now);
-    setCursor(now);
+    setCursor({ year: now.year, month: now.month });
   }
   const { ledger, saveFailed } = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const [dialog, setDialog] = useState<null | "income" | "expense">(null);
@@ -65,8 +73,10 @@ export function Planner({ initialToday }: { initialToday: Cursor }) {
 
   const key = monthKey(cursor.year, cursor.month);
   const plan = ledger.months[key] ?? emptyPlan();
-  const summary = summarize(plan);
-  const flow = movement(plan, cursor.year, cursor.month);
+  const bills = billsDueIn(ledger.cards, ledger.purchases, cursor.year, cursor.month, today);
+  const summary = summarize(plan, bills);
+  const flow = movement(plan, cursor.year, cursor.month, bills);
+  const owed = debts(ledger.purchases);
   const maxDay = daysInMonth(cursor.year, cursor.month);
   const previous = shiftMonth(cursor.year, cursor.month, -1);
   const previousPlan = ledger.months[monthKey(previous.year, previous.month)];
@@ -74,6 +84,7 @@ export function Planner({ initialToday }: { initialToday: Cursor }) {
 
   function commit(next: MonthPlan) {
     updateLedger((current) => ({
+      ...current,
       months: { ...current.months, [key]: next },
     }));
   }
@@ -120,7 +131,7 @@ export function Planner({ initialToday }: { initialToday: Cursor }) {
               <p className="text-sm text-mist">Seu dinheiro, sem surpresa</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className={cn("flex items-center gap-2", tab !== "month" && "hidden")}>
             <MonthSwitcher
               cursor={cursor}
               today={today}
@@ -150,6 +161,29 @@ export function Planner({ initialToday }: { initialToday: Cursor }) {
           </p>
         ) : null}
 
+        <Tabs
+          value={tab}
+          onValueChange={(value) => setTab(value as "month" | "cards")}
+          className="gap-6"
+        >
+          <TabsList className="h-12 w-full rounded-full border border-line bg-white p-1 sm:w-fit">
+            <TabsTrigger
+              value="month"
+              className="h-full rounded-full px-5 text-[15px] data-active:bg-forest data-active:text-white"
+            >
+              <Calendar aria-hidden />
+              Mês
+            </TabsTrigger>
+            <TabsTrigger
+              value="cards"
+              className="h-full rounded-full px-5 text-[15px] data-active:bg-forest data-active:text-white"
+            >
+              <CreditCard aria-hidden />
+              Cartões
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="month" className="flex flex-col gap-6 text-base">
         <section>
           <p className="text-[13px] font-semibold tracking-[0.16em] text-leaf">VISÃO DO MÊS</p>
           <h1 className="mt-3 max-w-[18em] text-[2.35rem] font-semibold leading-[1.12] tracking-[-0.03em] sm:text-[3.15rem]">
@@ -199,10 +233,18 @@ export function Planner({ initialToday }: { initialToday: Cursor }) {
             plan={plan}
             summary={summary}
             flow={flow}
+            bills={bills}
+            owed={owed.reduce((sum, debt) => sum + debt.total, 0)}
           />
         </div>
 
         <Timeline flow={flow} summary={summary} />
+          </TabsContent>
+
+          <TabsContent value="cards" className="text-base">
+            <CardsView ledger={ledger} today={today} onUpdate={updateLedger} />
+          </TabsContent>
+        </Tabs>
 
         <p className="pb-4 text-sm text-mist">
           Os números ficam salvos neste navegador, neste aparelho.
@@ -276,7 +318,7 @@ function MonthSwitcher({
         }
       >
         <Calendar className="text-forest" aria-hidden />
-        <span className="capitalize">{monthPhrase(cursor.year, cursor.month)}</span>
+        <span>{monthPhrase(cursor.year, cursor.month).replace(/^./, (c) => c.toUpperCase())}</span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 rounded-2xl p-3">
         <div className="mb-2 flex items-center justify-between">
@@ -463,7 +505,13 @@ function SummaryCards({
         </p>
         <p className="mt-8 flex items-center gap-1.5 text-sm text-white/75">
           {short ? null : <ArrowDownRight className="size-4" aria-hidden />}
-          {short ? "Passou dos fixos e da reserva" : "Já descontando fixos e reserva"}
+          {summary.cards > 0
+            ? short
+              ? "Passou dos fixos, faturas e reserva"
+              : "Já descontando fixos, faturas e reserva"
+            : short
+              ? "Passou dos fixos e da reserva"
+              : "Já descontando fixos e reserva"}
         </p>
       </article>
       <article className="rounded-[28px] border border-line bg-white p-6 shadow-[0_10px_40px_rgba(23,48,40,0.04)]">
@@ -511,16 +559,20 @@ function Reading({
   plan,
   summary,
   flow,
+  bills,
+  owed,
 }: {
   year: number;
   month: number;
   plan: MonthPlan;
   summary: Summary;
   flow: Movement;
+  bills: Bill[];
+  owed: number;
 }) {
   const when = monthPhrase(year, month);
   const lines: string[] = [];
-  if (!hasContent(plan)) {
+  if (!hasContent(plan) && bills.length === 0) {
     lines.push(
       `${when.charAt(0).toUpperCase()}${when.slice(1)} ainda está em branco. Coloque o que entra, o que já está combinado e quanto quer separar.`,
     );
@@ -537,6 +589,13 @@ function Reading({
     } else {
       lines.push(`Os ${plan.expenses.length} compromissos levam ${formatMoney(summary.fixed)}.`);
     }
+    if (bills.length === 1) {
+      lines.push(
+        `A fatura do ${bills[0].card.name} leva ${formatMoney(bills[0].total)} no dia ${bills[0].due.day}.`,
+      );
+    } else if (bills.length > 1) {
+      lines.push(`As ${bills.length} faturas de cartão levam ${formatMoney(summary.cards)}.`);
+    }
     if (summary.reserve > 0) {
       lines.push(`A reserva separa ${formatMoney(summary.reserve)} antes de contar o que sobra.`);
     }
@@ -546,6 +605,9 @@ function Reading({
         `No dia ${dip.day} o saldo fica negativo: ${dip.name} chega antes da renda e o mês vai a ${formatMoney(dip.balance)}.`,
       );
     }
+  }
+  if (owed > 0) {
+    lines.push(`Fora isso, te devem ${formatMoney(owed)} do que você emprestou no cartão.`);
   }
 
   return (
@@ -598,7 +660,9 @@ function Timeline({ flow, summary }: { flow: Movement; summary: Summary }) {
               </span>
               <span className="min-w-0">
                 <span className="block truncate font-medium">{beat.name}</span>
-                <span className="text-sm text-mist">{beat.kind === "income" ? "Entra" : "Sai"}</span>
+                <span className="text-sm text-mist">
+                  {beat.kind === "income" ? "Entra" : beat.kind === "card" ? "Fatura do cartão" : "Sai"}
+                </span>
               </span>
               <span className="text-right">
                 <span
