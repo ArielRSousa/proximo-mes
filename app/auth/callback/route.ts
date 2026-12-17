@@ -1,22 +1,21 @@
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
 
+// Relative Location keeps the browser on the host it used, which behind a proxy may differ from request.url.
+function redirectTo(path: string) {
+  return new Response(null, { status: 307, headers: { Location: path } });
+}
+
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
-  const target = request.nextUrl.clone();
-  target.search = "";
+  const viaGoogle = request.nextUrl.searchParams.get("via") === "google";
 
   if (code) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) {
-      target.pathname = "/";
-      return NextResponse.redirect(target);
-    }
+    if (!error) return redirectTo("/");
   }
 
-  target.pathname = "/login";
-  target.searchParams.set("erro", "link");
-  return NextResponse.redirect(target);
+  return redirectTo(`/login?erro=${viaGoogle ? "google" : "link"}`);
 }

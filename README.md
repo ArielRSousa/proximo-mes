@@ -16,7 +16,7 @@ A aba **Cartões** guarda cada cartão com limite, dia de fechamento e dia de ve
 
 ## Conta
 
-Entrar pede email e senha (Supabase Auth). Os números ficam salvos na conta, numa linha da tabela `ledgers` por pessoa, e abrem igual em qualquer aparelho. Cada conta só lê e grava a própria linha (row level security). Quem já tinha números guardados no navegador, da versão sem login, vê um aviso para trazê-los para a conta.
+Dá para entrar com a conta Google ou com email e senha (Supabase Auth). O botão do Google só funciona depois de ligar o provedor Google no Supabase (Authentication → Sign In / Providers → Google), com o Client ID e o Client Secret de um OAuth Client do Google Cloud cuja Authorized redirect URI seja `https://fksulfvddfjefjhjzpro.supabase.co/auth/v1/callback`. Enquanto estiver desligado, o botão avisa e a pessoa entra com email e senha. Os números ficam salvos na conta, numa linha da tabela `ledgers` por pessoa, e abrem igual em qualquer aparelho. Cada conta só lê e grava a própria linha (row level security). Quem já tinha números guardados no navegador, da versão sem login, vê um aviso para trazê-los para a conta.
 
 Uma conta nova começa em dezembro de 2026 com os números da tela original: duas rendas somando R$ 1.000,00, um gasto fixo de R$ 322,00 e reserva de R$ 100,00.
 

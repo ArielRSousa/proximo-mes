@@ -16,7 +16,7 @@ async function LoginGate({ searchParams }: { searchParams: Promise<{ erro?: stri
   const { data } = await supabase.auth.getClaims();
   if (data?.claims) redirect("/");
   const { erro } = await searchParams;
-  return <LoginPanel linkFailed={erro === "link"} />;
+  return <LoginPanel failure={erro === "link" || erro === "google" ? erro : null} />;
 }
 
 export default function LoginPage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
