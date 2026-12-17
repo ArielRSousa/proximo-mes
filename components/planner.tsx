@@ -9,6 +9,7 @@ import {
   ChevronRight,
   CircleDollarSign,
   CreditCard,
+  LayoutDashboard,
   LogOut,
   Mail,
   Plus,
@@ -31,6 +32,7 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CardsView } from "@/components/cards";
+import { DashboardView } from "@/components/dashboard";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CARD_COLORS, billsDueIn, debts, type Bill, type Card, type SimpleDate } from "@/lib/cards";
 import { formatEditable, formatMoney, parseMoney } from "@/lib/money";
@@ -90,7 +92,7 @@ export function Planner({
     year: initialToday.year,
     month: initialToday.month,
   });
-  const [tab, setTab] = useState<"month" | "cards">("month");
+  const [tab, setTab] = useState<"month" | "cards" | "dashboard">("month");
 
   function goToToday() {
     const now = todayInSaoPaulo(new Date());
@@ -160,7 +162,7 @@ export function Planner({
               <p className="text-sm text-mist">Seu dinheiro, sem surpresa</p>
             </div>
           </div>
-          <div className={cn("flex items-center gap-2", tab !== "month" && "hidden")}>
+          <div className={cn("flex items-center gap-2", tab === "cards" && "hidden")}>
             <MonthSwitcher
               cursor={cursor}
               today={today}
@@ -227,23 +229,30 @@ export function Planner({
 
         <Tabs
           value={tab}
-          onValueChange={(value) => setTab(value as "month" | "cards")}
+          onValueChange={(value) => setTab(value as "month" | "cards" | "dashboard")}
           className="gap-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList className="h-12 w-full rounded-full border border-line bg-white p-1 sm:w-fit">
             <TabsTrigger
               value="month"
-              className="h-full rounded-full px-5 text-[15px] data-active:bg-forest data-active:text-white"
+              className="h-full flex-1 rounded-full px-3 text-sm data-active:bg-forest data-active:text-white sm:flex-none sm:px-5 sm:text-[15px]"
             >
-              <Calendar aria-hidden />
+              <Calendar className="hidden size-4 sm:block" aria-hidden />
               Mês
             </TabsTrigger>
             <TabsTrigger
-              value="cards"
-              className="h-full rounded-full px-5 text-[15px] data-active:bg-forest data-active:text-white"
+              value="dashboard"
+              className="h-full flex-1 rounded-full px-3 text-sm data-active:bg-forest data-active:text-white sm:flex-none sm:px-5 sm:text-[15px]"
             >
-              <CreditCard aria-hidden />
+              <LayoutDashboard className="hidden size-4 sm:block" aria-hidden />
+              Gastos
+            </TabsTrigger>
+            <TabsTrigger
+              value="cards"
+              className="h-full flex-1 rounded-full px-3 text-sm data-active:bg-forest data-active:text-white sm:flex-none sm:px-5 sm:text-[15px]"
+            >
+              <CreditCard className="hidden size-4 sm:block" aria-hidden />
               Cartões
             </TabsTrigger>
           </TabsList>
@@ -307,6 +316,10 @@ export function Planner({
         </div>
 
         <Timeline flow={flow} summary={summary} />
+          </TabsContent>
+
+          <TabsContent value="dashboard" className="text-base">
+            <DashboardView ledger={ledger} year={cursor.year} month={cursor.month} today={today} />
           </TabsContent>
 
           <TabsContent value="cards" className="text-base">
