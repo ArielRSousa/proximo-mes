@@ -1,19 +1,16 @@
 "use client";
 
-import { useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { useId, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowDownRight,
   Calendar,
   ChevronLeft,
   ChevronRight,
-  CircleDollarSign,
   CreditCard,
   LayoutDashboard,
   LogOut,
   Mail,
   Plus,
-  Receipt,
   RotateCcw,
   Trash2,
 } from "lucide-react";
@@ -34,7 +31,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CardsView } from "@/components/cards";
 import { DashboardView } from "@/components/dashboard";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CARD_COLORS, billsDueIn, debts, type Bill, type Card, type SimpleDate } from "@/lib/cards";
+import { CARD_COLORS, billsDueIn, debts, type Card, type SimpleDate } from "@/lib/cards";
 import { formatEditable, formatMoney, parseMoney } from "@/lib/money";
 import {
   MONTHS,
@@ -43,7 +40,6 @@ import {
   daysInMonth,
   emptyPlan,
   hasContent,
-  incomeShareLabel,
   monthKey,
   monthPhrase,
   movement,
@@ -151,15 +147,15 @@ export function Planner({
 
   return (
     <div className="min-h-full bg-paper text-ink">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
-        <header className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="grid size-12 place-items-center rounded-2xl bg-forest text-white">
-              <Mail className="size-5" aria-hidden />
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 py-4 sm:gap-5 sm:px-8 sm:py-8">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="grid size-10 place-items-center rounded-2xl bg-forest text-white sm:size-12">
+              <Mail className="size-4 sm:size-5" aria-hidden />
             </div>
             <div>
-              <p className="text-lg font-semibold leading-tight tracking-tight">Próximo Mês</p>
-              <p className="text-sm text-mist">Seu dinheiro, sem surpresa</p>
+              <p className="text-base font-semibold leading-tight tracking-tight sm:text-lg">Próximo Mês</p>
+              <p className="text-xs text-mist sm:text-sm">Seu dinheiro, sem surpresa</p>
             </div>
           </div>
           <div className={cn("flex items-center gap-2", tab === "cards" && "hidden")}>
@@ -259,63 +255,49 @@ export function Planner({
           <AccountMenu email={email} status={status} />
           </div>
 
-          <TabsContent value="month" className="flex flex-col gap-6 text-base">
-        <section>
-          <p className="text-[13px] font-semibold tracking-[0.16em] text-leaf">VISÃO DO MÊS</p>
-          <h1 className="mt-3 max-w-[18em] text-[2.35rem] font-semibold leading-[1.12] tracking-[-0.03em] sm:text-[3.15rem]">
-            Quanto sobra depois do que já está combinado.
-          </h1>
-        </section>
+          <TabsContent value="month" className="flex flex-col gap-4 pb-24 text-base sm:gap-5 sm:pb-6">
+            <MonthHero
+              summary={summary}
+              expenseCount={plan.expenses.length}
+              billCount={bills.length}
+              owed={owed.reduce((sum, debt) => sum + debt.total, 0)}
+              onReserve={(reserve) => commit({ ...plan, reserve })}
+            />
 
-        <EntryCard
-          title="Minhas rendas"
-          totalLabel="Total previsto"
-          total={summary.income}
-          empty="Nenhuma renda neste mês. Adicione o que você espera receber."
-          addLabel="Adicionar renda"
-          dayLabel="Recebo"
-          icon={<CircleDollarSign className="size-5" aria-hidden />}
-          entries={plan.incomes}
-          maxDay={maxDay}
-          onAdd={() => setDialog("income")}
-          onChange={(id, patch) => updateEntry("incomes", id, patch)}
-          onDelete={(id) => removeEntry("incomes", id)}
-        />
+            <div className="grid items-start gap-4 lg:grid-cols-2">
+              <EntryList
+                title="Rendas"
+                total={summary.income}
+                empty="Nada entra ainda. Toca em + Renda."
+                dayLabel="Dia"
+                entries={plan.incomes}
+                maxDay={maxDay}
+                onAdd={() => setDialog("income")}
+                addLabel="+ Renda"
+                onChange={(id, patch) => updateEntry("incomes", id, patch)}
+                onDelete={(id) => removeEntry("incomes", id)}
+              />
+              <EntryList
+                title="Gastos fixos"
+                total={summary.fixed}
+                empty="Nenhum gasto fixo. Toca em + Gasto."
+                dayLabel="Dia"
+                entries={plan.expenses}
+                cards={ledger.cards}
+                maxDay={maxDay}
+                onAdd={() => setDialog("expense")}
+                addLabel="+ Gasto"
+                onChange={(id, patch) => updateEntry("expenses", id, patch)}
+                onDelete={(id) => removeEntry("expenses", id)}
+              />
+            </div>
 
-        <SummaryCards
-          summary={summary}
-          count={plan.expenses.length}
-          onReserve={(reserve) => commit({ ...plan, reserve })}
-        />
+            <Timeline flow={flow} />
 
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,0.9fr)]">
-          <EntryCard
-            title="Gastos fixos"
-            totalLabel="Já combinado"
-            total={summary.fixed}
-            empty="Nada combinado ainda. Aluguel, internet, escola — o que sai todo mês."
-            addLabel="Adicionar gasto"
-            dayLabel="Vence"
-            icon={<Receipt className="size-5" aria-hidden />}
-            entries={plan.expenses}
-            cards={ledger.cards}
-            maxDay={maxDay}
-            onAdd={() => setDialog("expense")}
-            onChange={(id, patch) => updateEntry("expenses", id, patch)}
-            onDelete={(id) => removeEntry("expenses", id)}
-          />
-          <Reading
-            year={cursor.year}
-            month={cursor.month}
-            plan={plan}
-            summary={summary}
-            flow={flow}
-            bills={bills}
-            owed={owed.reduce((sum, debt) => sum + debt.total, 0)}
-          />
-        </div>
-
-        <Timeline flow={flow} summary={summary} />
+            <QuickAddBar
+              onIncome={() => setDialog("income")}
+              onExpense={() => setDialog("expense")}
+            />
           </TabsContent>
 
           <TabsContent value="dashboard" className="text-base">
@@ -525,14 +507,102 @@ function MonthSwitcher({
   );
 }
 
-function EntryCard({
+function MonthHero({
+  summary,
+  expenseCount,
+  billCount,
+  owed,
+  onReserve,
+}: {
+  summary: Summary;
+  expenseCount: number;
+  billCount: number;
+  owed: number;
+  onReserve: (reserve: number) => void;
+}) {
+  const short = summary.free < 0;
+  return (
+    <section
+      className={cn(
+        "rounded-[24px] px-4 py-4 text-white sm:px-5 sm:py-5",
+        short ? "bg-clay" : "bg-forest",
+      )}
+    >
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <p className="text-sm text-white/75">Livre pro próximo mês</p>
+          <p className="mt-1 text-[2.2rem] font-semibold leading-none tracking-tight tabular-nums sm:text-[2.6rem]">
+            {formatMoney(summary.free)}
+          </p>
+        </div>
+        <div className="text-right text-sm text-white/75">
+          <p>Entra {formatMoney(summary.income)}</p>
+          <p className="mt-0.5">Sai {formatMoney(summary.fixed + summary.cards + summary.reserve)}</p>
+        </div>
+      </div>
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        <HeroChip label="Fixos" value={formatMoney(summary.fixed)} hint={commitmentLabel(expenseCount)} />
+        <HeroChip
+          label="Cartões"
+          value={formatMoney(summary.cards)}
+          hint={billCount === 0 ? "Sem fatura" : `${billCount} fatura${billCount > 1 ? "s" : ""}`}
+        />
+        <div className="rounded-2xl bg-white/10 px-2.5 py-2">
+          <p className="text-[11px] text-white/70">Reserva</p>
+          <InlineAmount
+            value={summary.reserve}
+            allowZero
+            display="always"
+            className="mt-0.5 text-base font-semibold text-white"
+            onCommit={onReserve}
+          />
+        </div>
+      </div>
+      {owed > 0 ? (
+        <p className="mt-3 text-sm text-white/75">Te devem {formatMoney(owed)} do cartão emprestado.</p>
+      ) : null}
+    </section>
+  );
+}
+
+function HeroChip({ label, value, hint }: { label: string; value: string; hint: string }) {
+  return (
+    <div className="rounded-2xl bg-white/10 px-2.5 py-2">
+      <p className="text-[11px] text-white/70">{label}</p>
+      <p className="mt-0.5 text-base font-semibold tabular-nums">{value}</p>
+      <p className="mt-0.5 truncate text-[11px] text-white/60">{hint}</p>
+    </div>
+  );
+}
+
+function QuickAddBar({ onIncome, onExpense }: { onIncome: () => void; onExpense: () => void }) {
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:hidden">
+      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-2">
+        <Button type="button" className="h-12 rounded-2xl text-base" onClick={onIncome}>
+          <Plus aria-hidden />
+          Renda
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-12 rounded-2xl border-forest bg-white text-base text-forest"
+          onClick={onExpense}
+        >
+          <Plus aria-hidden />
+          Gasto
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function EntryList({
   title,
-  totalLabel,
   total,
   empty,
   addLabel,
   dayLabel,
-  icon,
   entries,
   cards = [],
   maxDay,
@@ -541,12 +611,10 @@ function EntryCard({
   onDelete,
 }: {
   title: string;
-  totalLabel: string;
   total: number;
   empty: string;
   addLabel: string;
   dayLabel: string;
-  icon: ReactNode;
   entries: Entry[];
   cards?: Card[];
   maxDay: number;
@@ -555,57 +623,52 @@ function EntryCard({
   onDelete: (id: string) => void;
 }) {
   return (
-    <section className="rounded-[28px] border border-line bg-white p-4 shadow-[0_10px_40px_rgba(23,48,40,0.04)] sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="grid size-11 place-items-center rounded-full bg-mint text-forest">{icon}</div>
-          <div>
-            <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-            <p className="text-sm text-mist">
-              {totalLabel}: <strong className="font-semibold text-ink">{formatMoney(total)}</strong>
-            </p>
-          </div>
+    <section className="rounded-[24px] border border-line bg-white">
+      <div className="flex items-center justify-between gap-3 border-b border-line px-3 py-3 sm:px-4">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+          <p className="text-sm tabular-nums text-mist">{formatMoney(total)}</p>
         </div>
-        <Button type="button" className="h-10 rounded-full px-4" onClick={onAdd}>
-          <Plus aria-hidden />
+        <Button
+          type="button"
+          variant="outline"
+          className="hidden h-9 rounded-full px-3 sm:inline-flex"
+          onClick={onAdd}
+        >
           {addLabel}
         </Button>
       </div>
       {entries.length === 0 ? (
-        <p className="mt-5 border-t border-line px-1 py-5 text-sm text-mist">{empty}</p>
+        <p className="px-3 py-6 text-sm text-mist sm:px-4">{empty}</p>
       ) : (
-        <ul className="mt-4 divide-y divide-line border-t border-line">
+        <ul className="divide-y divide-line">
           {entries.map((entry) => (
-            <li
-              key={entry.id}
-              className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <InlineName
-                value={entry.name}
-                onCommit={(name) => onChange(entry.id, { name })}
-              />
-              <div className="flex flex-wrap items-center justify-end gap-3 sm:flex-nowrap sm:gap-4">
-                {cards.length > 0 ? (
-                  <PaySelect
-                    cards={cards}
-                    value={entry.cardId}
-                    onChange={(cardId) => onChange(entry.id, { cardId })}
-                  />
-                ) : null}
-                {cards.some((card) => card.id === entry.cardId) ? (
-                  <span className="text-right text-[13px] leading-tight text-mist">
-                    Na fatura
-                    <br />
-                    dia {cards.find((card) => card.id === entry.cardId)?.dueDay}
-                  </span>
-                ) : (
-                  <DayInput
-                    label={dayLabel}
-                    day={entry.day}
-                    max={maxDay}
-                    onChange={(day) => onChange(entry.id, { day })}
-                  />
-                )}
+            <li key={entry.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 px-3 py-2.5 sm:px-4">
+              <div className="min-w-0 space-y-1.5">
+                <InlineName value={entry.name} onCommit={(name) => onChange(entry.id, { name })} />
+                <div className="flex flex-wrap items-center gap-2">
+                  {cards.length > 0 ? (
+                    <PaySelect
+                      cards={cards}
+                      value={entry.cardId}
+                      onChange={(cardId) => onChange(entry.id, { cardId })}
+                    />
+                  ) : null}
+                  {cards.some((card) => card.id === entry.cardId) ? (
+                    <span className="text-[12px] text-mist">
+                      Fatura dia {cards.find((card) => card.id === entry.cardId)?.dueDay}
+                    </span>
+                  ) : (
+                    <DayInput
+                      label={dayLabel}
+                      day={entry.day}
+                      max={maxDay}
+                      onChange={(day) => onChange(entry.id, { day })}
+                    />
+                  )}
+                </div>
+              </div>
+              <div className="flex items-start gap-1">
                 <InlineAmount
                   value={entry.amount}
                   onCommit={(amount) => onChange(entry.id, { amount })}
@@ -615,10 +678,10 @@ function EntryCard({
                   variant="ghost"
                   size="icon"
                   aria-label={`Excluir ${entry.name}`}
-                  className="size-11 text-mist hover:bg-transparent hover:text-clay"
+                  className="size-9 text-mist hover:bg-transparent hover:text-clay"
                   onClick={() => onDelete(entry.id)}
                 >
-                  <Trash2 />
+                  <Trash2 className="size-4" />
                 </Button>
               </div>
             </li>
@@ -672,218 +735,49 @@ function PaySelect({
   );
 }
 
-function SummaryCards({
-  summary,
-  count,
-  onReserve,
-}: {
-  summary: Summary;
-  count: number;
-  onReserve: (reserve: number) => void;
-}) {
-  const short = summary.free < 0;
+function Timeline({ flow }: { flow: Movement }) {
+  const [open, setOpen] = useState(false);
+  if (flow.beats.length === 0) return null;
   return (
-    <div className="grid gap-4 md:grid-cols-3">
-      <article
-        className={cn(
-          "rounded-[28px] p-6 text-white shadow-[0_10px_40px_rgba(23,48,40,0.06)]",
-          short ? "bg-clay" : "bg-forest",
-        )}
+    <section className="rounded-[24px] border border-line bg-white">
+      <button
+        type="button"
+        className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left sm:px-4"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
       >
-        <p className="text-sm text-white/80">Livre para o próximo mês</p>
-        <p className="mt-8 text-[2.4rem] leading-none font-semibold tracking-tight tabular-nums sm:text-[2.7rem]">
-          {formatMoney(summary.free)}
-        </p>
-        <p className="mt-8 flex items-center gap-1.5 text-sm text-white/75">
-          {short ? null : <ArrowDownRight className="size-4" aria-hidden />}
-          {summary.cards > 0
-            ? short
-              ? "Passou dos fixos, faturas e reserva"
-              : "Já descontando fixos, faturas e reserva"
-            : short
-              ? "Passou dos fixos e da reserva"
-              : "Já descontando fixos e reserva"}
-        </p>
-      </article>
-      <article className="rounded-[28px] border border-line bg-white p-6 shadow-[0_10px_40px_rgba(23,48,40,0.04)]">
-        <p className="text-sm text-mist">Gastos fixos</p>
-        <p className="mt-8 text-[2.4rem] leading-none font-semibold tracking-tight tabular-nums sm:text-[2.7rem]">
-          {formatMoney(summary.fixed)}
-        </p>
-        <p className="mt-8 flex items-center justify-between gap-3 text-sm">
-          <span className="text-mist">{commitmentLabel(count)}</span>
-          <span className="font-medium text-amber">{incomeShareLabel(summary)}</span>
-        </p>
-      </article>
-      <article className="rounded-[28px] border border-line bg-white p-6 shadow-[0_10px_40px_rgba(23,48,40,0.04)]">
-        <p className="text-sm text-mist">Reserva planejada</p>
-        <div className="mt-8">
-          <InlineAmount
-            value={summary.reserve}
-            allowZero
-            display="always"
-            className="text-[2.4rem] leading-none font-semibold tracking-tight sm:text-[2.7rem]"
-            onCommit={onReserve}
-          />
+        <div>
+          <h2 className="text-base font-semibold tracking-tight">Linha do mês</h2>
+          <p className="text-sm text-mist">{flow.beats.length} movimentos em ordem</p>
         </div>
-        <div
-          className="mt-8 h-2 overflow-hidden rounded-full bg-[#e7ece8]"
-          role="meter"
-          aria-label="Reserva em relação à renda"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(summary.reserveShare * 100)}
-        >
-          <div
-            className="h-full rounded-full bg-sand"
-            style={{ width: `${summary.reserveShare * 100}%` }}
-          />
-        </div>
-      </article>
-    </div>
-  );
-}
-
-function Reading({
-  year,
-  month,
-  plan,
-  summary,
-  flow,
-  bills,
-  owed,
-}: {
-  year: number;
-  month: number;
-  plan: MonthPlan;
-  summary: Summary;
-  flow: Movement;
-  bills: Bill[];
-  owed: number;
-}) {
-  const when = monthPhrase(year, month);
-  const lines: string[] = [];
-  if (!hasContent(plan) && bills.length === 0) {
-    lines.push(
-      `${when.charAt(0).toUpperCase()}${when.slice(1)} ainda está em branco. Coloque o que entra, o que já está combinado e quanto quer separar.`,
-    );
-  } else {
-    lines.push(
-      summary.income > 0
-        ? `Em ${when} entram ${formatMoney(summary.income)}.`
-        : `Em ${when} ainda não há renda.`,
-    );
-    if (plan.expenses.length === 0) {
-      lines.push("Nenhum gasto fixo combinado.");
-    } else if (plan.expenses.length === 1) {
-      lines.push(`O compromisso leva ${formatMoney(summary.fixed)}.`);
-    } else {
-      lines.push(`Os ${plan.expenses.length} compromissos levam ${formatMoney(summary.fixed)}.`);
-    }
-    if (bills.length === 1) {
-      lines.push(
-        `A fatura do ${bills[0].card.name} leva ${formatMoney(bills[0].total)} no dia ${bills[0].due.day}.`,
-      );
-    } else if (bills.length > 1) {
-      lines.push(`As ${bills.length} faturas de cartão levam ${formatMoney(summary.cards)}.`);
-    }
-    if (summary.reserve > 0) {
-      lines.push(`A reserva separa ${formatMoney(summary.reserve)} antes de contar o que sobra.`);
-    }
-    const dip = flow.beats.find((beat) => beat.balance < 0);
-    if (dip) {
-      lines.push(
-        `No dia ${dip.day} o saldo fica negativo: ${dip.name} chega antes da renda e o mês vai a ${formatMoney(dip.balance)}.`,
-      );
-    }
-  }
-  if (owed > 0) {
-    lines.push(`Fora isso, te devem ${formatMoney(owed)} do que você emprestou no cartão.`);
-  }
-
-  return (
-    <aside
-      className={cn(
-        "flex flex-col rounded-[28px] p-6 text-white shadow-[0_10px_40px_rgba(23,48,40,0.06)]",
-        summary.free < 0 ? "bg-clay" : "bg-forest",
-      )}
-    >
-      <p className="text-sm text-white/75">Leitura do mês</p>
-      <div className="mt-4 space-y-3 text-[15px] leading-relaxed text-white/90">
-        {lines.map((line) => (
-          <p key={line}>{line}</p>
-        ))}
-      </div>
-      <p className="mt-auto pt-8 text-3xl font-semibold tracking-tight tabular-nums">
-        {formatMoney(summary.free)}
-      </p>
-      <p className="mt-2 text-sm text-white/70">
-        {summary.free < 0 ? "faltam para fechar o mês" : "livres depois do combinado"}
-      </p>
-    </aside>
-  );
-}
-
-function Timeline({ flow, summary }: { flow: Movement; summary: Summary }) {
-  return (
-    <section className="rounded-[28px] border border-line bg-white p-4 shadow-[0_10px_40px_rgba(23,48,40,0.04)] sm:p-5">
-      <h2 className="text-lg font-semibold tracking-tight">Quando entra e quando sai</h2>
-      <p className="mt-1 text-sm text-mist">
-        O saldo segue a ordem dos dias. No mesmo dia, a renda entra antes do gasto. A reserva fica
-        de fora dessa conta e só entra no que sobra no fim.
-      </p>
-      {flow.beats.length === 0 ? (
-        <p className="mt-5 text-sm text-mist">
-          Quando cada renda e cada gasto tiverem um dia, o mês aparece aqui em ordem.
-        </p>
-      ) : (
-        <ul className="mt-2 divide-y divide-line">
+        <span className="text-sm font-medium text-forest">{open ? "Fechar" : "Ver"}</span>
+      </button>
+      {open ? (
+        <ul className="divide-y divide-line border-t border-line">
           {flow.beats.map((beat) => (
             <li
               key={beat.id}
               className={cn(
-                "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-3",
-                beat.balance < 0 && "rounded-2xl bg-[#f8ece8] px-2",
+                "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 sm:px-4",
+                beat.balance < 0 && "bg-[#f8ece8]",
               )}
             >
-              <span className="grid size-10 place-items-center rounded-full bg-mint text-sm font-semibold text-forest tabular-nums">
+              <span className="grid size-8 place-items-center rounded-full bg-mint text-xs font-semibold text-forest tabular-nums">
                 {beat.day}
               </span>
-              <span className="min-w-0">
-                <span className="block truncate font-medium">{beat.name}</span>
-                <span className="text-sm text-mist">
-                  {beat.kind === "income" ? "Entra" : beat.kind === "card" ? "Fatura do cartão" : "Sai"}
-                </span>
-              </span>
-              <span className="text-right">
-                <span
-                  className={cn(
-                    "block font-semibold tabular-nums",
-                    beat.kind === "income" ? "text-forest" : "text-ink",
-                  )}
-                >
-                  {beat.kind === "income" ? "+" : "−"} {formatMoney(beat.amount, "auto")}
-                </span>
-                <span
-                  className={cn(
-                    "block text-sm tabular-nums",
-                    beat.balance < 0 ? "font-medium text-clay" : "text-mist",
-                  )}
-                >
-                  saldo {formatMoney(beat.balance)}
-                </span>
+              <span className="min-w-0 truncate text-sm font-medium">{beat.name}</span>
+              <span
+                className={cn(
+                  "text-sm font-semibold tabular-nums",
+                  beat.kind === "income" ? "text-leaf" : "text-ink",
+                )}
+              >
+                {beat.kind === "income" ? "+" : "−"}
+                {formatMoney(beat.amount, "auto")}
               </span>
             </li>
           ))}
         </ul>
-      )}
-      {flow.beats.length > 0 ? (
-        <p className="mt-3 border-t border-line pt-3 text-sm text-mist">
-          Depois da reserva de {formatMoney(summary.reserve)},{" "}
-          {summary.free < 0
-            ? `faltam ${formatMoney(Math.abs(summary.free))}.`
-            : `sobram ${formatMoney(summary.free)}.`}
-        </p>
       ) : null}
     </section>
   );
@@ -1008,15 +902,11 @@ function DayInput({
   const [draft, setDraft] = useState(String(shown));
 
   return (
-    <label className="flex items-center gap-2 text-[13px] leading-tight text-mist">
-      <span className="text-right">
-        {label}
-        <br />
-        dia
-      </span>
+    <label className="flex items-center gap-1.5 text-[12px] text-mist">
+      <span>dia</span>
       <input
         inputMode="numeric"
-        aria-label={`${label} dia`}
+        aria-label={label}
         value={focused ? draft : String(shown)}
         onFocus={() => {
           setDraft(String(shown));
@@ -1028,7 +918,7 @@ function DayInput({
           const next = Number(draft);
           if (Number.isInteger(next) && next >= 1) onChange(Math.min(max, next));
         }}
-        className="no-spin h-10 w-12 rounded-2xl border border-[#e4ece7] bg-[#f6f8f6] text-center text-sm font-medium text-ink outline-none focus:border-forest"
+        className="no-spin h-9 w-11 rounded-xl border border-[#e4ece7] bg-[#f6f8f6] text-center text-sm font-medium text-ink outline-none focus:border-forest"
       />
     </label>
   );
@@ -1092,44 +982,27 @@ function EntryDialog({
               : "O que já está combinado para sair neste mês, e em que dia."}
           </DialogDescription>
         </DialogHeader>
-        <form id={formId} onSubmit={submit} className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor={`${formId}-name`}>Nome</Label>
-            <Input
-              id={`${formId}-name`}
-              autoFocus
-              value={name}
-              maxLength={60}
-              autoComplete="off"
-              placeholder={income ? "Renda principal" : "Aluguel"}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </div>
-          {cards.length > 0 ? (
-            <div className="grid gap-2">
-              <Label>Pago com</Label>
-              <PaySelect cards={cards} value={cardId} onChange={setCardId} />
-              {onCard ? (
-                <p className="text-sm text-mist">
-                  Entra na fatura do {cards.find((card) => card.id === cardId)?.name}, que vence dia{" "}
-                  {cards.find((card) => card.id === cardId)?.dueDay}.
-                </p>
-              ) : null}
-            </div>
-          ) : null}
+        <form id={formId} onSubmit={submit} className="grid gap-3">
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-2">
               <Label htmlFor={`${formId}-amount`}>Valor</Label>
               <Input
                 id={`${formId}-amount`}
+                autoFocus
                 inputMode="decimal"
                 value={amount}
                 autoComplete="off"
                 placeholder="0,00"
+                className="h-12 text-lg"
                 onChange={(event) => setAmount(event.target.value)}
               />
             </div>
-            {onCard ? null : (
+            {onCard ? (
+              <div className="grid gap-2">
+                <Label>Pago com</Label>
+                <PaySelect cards={cards} value={cardId} onChange={setCardId} />
+              </div>
+            ) : (
               <div className="grid gap-2">
                 <Label htmlFor={`${formId}-day`}>Dia</Label>
                 <Input
@@ -1137,17 +1010,42 @@ function EntryDialog({
                   inputMode="numeric"
                   value={day}
                   autoComplete="off"
+                  className="h-12 text-lg"
                   onChange={(event) => setDay(event.target.value.replace(/\D/g, "").slice(0, 2))}
                 />
               </div>
             )}
           </div>
+          <div className="grid gap-2">
+            <Label htmlFor={`${formId}-name`}>Nome</Label>
+            <Input
+              id={`${formId}-name`}
+              value={name}
+              maxLength={60}
+              autoComplete="off"
+              placeholder={income ? "Renda principal" : "Aluguel"}
+              className="h-11"
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+          {!onCard && cards.length > 0 ? (
+            <div className="grid gap-2">
+              <Label>Pago com</Label>
+              <PaySelect cards={cards} value={cardId} onChange={setCardId} />
+            </div>
+          ) : null}
+          {onCard ? (
+            <p className="text-sm text-mist">
+              Entra na fatura do {cards.find((card) => card.id === cardId)?.name}, dia{" "}
+              {cards.find((card) => card.id === cardId)?.dueDay}.
+            </p>
+          ) : null}
           {error ? (
             <p role="alert" className="text-sm text-clay">
               {error}
             </p>
           ) : null}
-          <Button type="submit" className="h-10 rounded-full">
+          <Button type="submit" className="h-12 rounded-full text-base">
             Adicionar
           </Button>
         </form>
