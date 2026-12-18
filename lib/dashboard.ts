@@ -1,4 +1,4 @@
-import { billsDueIn, type Purchase, type SimpleDate } from "@/lib/cards";
+import { billsDueIn, knownPeople, type Purchase, type SimpleDate } from "@/lib/cards";
 import { round2 } from "@/lib/money";
 import {
   MONTHS,
@@ -14,7 +14,7 @@ export type SpendBucket = {
   id: string;
   label: string;
   amount: number;
-  kind: "fixed" | "card" | "reserve";
+  kind: "fixed" | "card" | "reserve" | "lent";
 };
 
 export type MonthBar = {
@@ -33,10 +33,17 @@ export type Activity = {
   detail: string;
   amount: number;
   kind: "fixed" | "purchase" | "bill" | "income";
+  person: string;
 };
+
+export type DashboardFilter =
+  | { kind: "all" }
+  | { kind: "mine" }
+  | { kind: "person"; name: string };
 
 export type DashboardSnapshot = {
   phrase: string;
+  filter: DashboardFilter;
   income: number;
   spent: number;
   free: number;
@@ -46,10 +53,26 @@ export type DashboardSnapshot = {
   buckets: SpendBucket[];
   history: MonthBar[];
   activities: Activity[];
+  people: string[];
 };
 
 function cardName(ledger: Ledger, cardId: string): string {
   return ledger.cards.find((card) => card.id === cardId)?.name ?? "Cartão";
+}
+
+function samePerson(a: string, b: string): boolean {
+  return a.trim().toLocaleLowerCase("pt-BR") === b.trim().toLocaleLowerCase("pt-BR");
+}
+
+function purchasesInMonth(purchases: Purchase[], year: number, month: number): Purchase[] {
+  const prefix = `${year}-${String(month).padStart(2, "0")}`;
+  return purchases.filter((purchase) => purchase.date.startsWith(prefix));
+}
+
+function matchesFilter(purchase: Purchase, filter: DashboardFilter): boolean {
+  if (filter.kind === "all") return true;
+  if (filter.kind === "mine") return purchase.person.trim() === "";
+  return samePerson(purchase.person, filter.name);
 }
 
 function monthSpend(
@@ -57,8 +80,31 @@ function monthSpend(
   year: number,
   month: number,
   today: SimpleDate,
+  filter: DashboardFilter,
 ): { income: number; spent: number; fixed: number; cards: number; reserve: number } {
   const plan = ledger.months[monthKey(year, month)] ?? emptyPlan();
+  const monthPurchases = purchasesInMonth(ledger.purchases, year, month).filter((purchase) =>
+    matchesFilter(purchase, filter),
+  );
+  const purchaseTotal = round2(monthPurchases.reduce((sum, purchase) => sum + purchase.amount, 0));
+
+  if (filter.kind === "person") {
+    return { income: 0, spent: purchaseTotal, fixed: 0, cards: purchaseTotal, reserve: 0 };
+  }
+
+  if (filter.kind === "mine") {
+    const fixed = round2(plan.expenses.reduce((sum, entry) => sum + entry.amount, 0));
+    const reserve = round2(Math.max(0, plan.reserve));
+    const income = round2(plan.incomes.reduce((sum, entry) => sum + entry.amount, 0));
+    return {
+      income,
+      spent: round2(fixed + purchaseTotal + reserve),
+      fixed,
+      cards: purchaseTotal,
+      reserve,
+    };
+  }
+
   const bills = billsDueIn(ledger.cards, ledger.purchases, ledger.months, year, month, today);
   const summary = summarize(plan, bills);
   return {
@@ -70,70 +116,103 @@ function monthSpend(
   };
 }
 
-function purchasesInMonth(purchases: Purchase[], year: number, month: number): Purchase[] {
-  const prefix = `${year}-${String(month).padStart(2, "0")}`;
-  return purchases.filter((purchase) => purchase.date.startsWith(prefix));
-}
-
 export function buildDashboard(
   ledger: Ledger,
   year: number,
   month: number,
   today: SimpleDate,
+  filter: DashboardFilter = { kind: "all" },
 ): DashboardSnapshot {
   const plan = ledger.months[monthKey(year, month)] ?? emptyPlan();
-  const bills = billsDueIn(ledger.cards, ledger.purchases, ledger.months, year, month, today);
-  const summary = summarize(plan, bills);
-  const spent = round2(summary.fixed + summary.cards + summary.reserve);
+  const people = knownPeople(ledger.purchases);
+  const totals = monthSpend(ledger, year, month, today, filter);
+  const monthPurchases = purchasesInMonth(ledger.purchases, year, month).filter((purchase) =>
+    matchesFilter(purchase, filter),
+  );
 
-  const buckets: SpendBucket[] = (
-    [
-      { id: "fixed", label: "Gastos fixos", amount: summary.fixed, kind: "fixed" },
-      { id: "cards", label: "Faturas do cartão", amount: summary.cards, kind: "card" },
-      { id: "reserve", label: "Reserva", amount: summary.reserve, kind: "reserve" },
-    ] satisfies SpendBucket[]
-  ).filter((bucket) => bucket.amount > 0);
+  const buckets: SpendBucket[] =
+    filter.kind === "person"
+      ? (
+          [
+            {
+              id: "lent",
+              label: `Usou ${filter.name}`,
+              amount: totals.cards,
+              kind: "lent" as const,
+            },
+          ] satisfies SpendBucket[]
+        ).filter((bucket) => bucket.amount > 0)
+      : (
+          [
+            { id: "fixed", label: "Gastos fixos", amount: totals.fixed, kind: "fixed" as const },
+            {
+              id: "cards",
+              label: filter.kind === "mine" ? "Meus no cartão" : "Faturas do cartão",
+              amount: totals.cards,
+              kind: "card" as const,
+            },
+            { id: "reserve", label: "Reserva", amount: totals.reserve, kind: "reserve" as const },
+          ] satisfies SpendBucket[]
+        ).filter((bucket) => bucket.amount > 0);
 
   const history: MonthBar[] = [];
   for (let offset = 5; offset >= 0; offset -= 1) {
     const point = shiftMonth(year, month, -offset);
-    const totals = monthSpend(ledger, point.year, point.month, today);
+    const pointTotals = monthSpend(ledger, point.year, point.month, today, filter);
     history.push({
       key: monthKey(point.year, point.month),
       year: point.year,
       month: point.month,
       label: MONTHS[point.month - 1].slice(0, 3),
-      spent: totals.spent,
-      income: totals.income,
+      spent: pointTotals.spent,
+      income: pointTotals.income,
     });
   }
 
-  const activities: Activity[] = [
-    ...plan.incomes.map((entry) => ({
-      id: `income-${entry.id}`,
-      day: entry.day,
-      title: entry.name,
-      detail: "Renda",
-      amount: entry.amount,
-      kind: "income" as const,
-    })),
-    ...plan.expenses.map((entry) => ({
-      id: `expense-${entry.id}`,
-      day: entry.day,
-      title: entry.name,
-      detail: entry.cardId ? `Fixo · ${cardName(ledger, entry.cardId)}` : "Gasto fixo",
-      amount: entry.amount,
-      kind: "fixed" as const,
-    })),
-    ...bills.map((bill) => ({
-      id: `bill-${bill.key}`,
-      day: bill.due.day,
-      title: `Fatura ${bill.card.name}`,
-      detail: bill.paid ? "Paga" : "A pagar",
-      amount: bill.total,
-      kind: "bill" as const,
-    })),
-    ...purchasesInMonth(ledger.purchases, year, month).map((purchase) => ({
+  const activities: Activity[] = [];
+
+  if (filter.kind === "all" || filter.kind === "mine") {
+    for (const entry of plan.incomes) {
+      activities.push({
+        id: `income-${entry.id}`,
+        day: entry.day,
+        title: entry.name,
+        detail: "Renda",
+        amount: entry.amount,
+        kind: "income",
+        person: "",
+      });
+    }
+    for (const entry of plan.expenses) {
+      activities.push({
+        id: `expense-${entry.id}`,
+        day: entry.day,
+        title: entry.name,
+        detail: entry.cardId ? `Fixo · ${cardName(ledger, entry.cardId)}` : "Gasto fixo",
+        amount: entry.amount,
+        kind: "fixed",
+        person: "",
+      });
+    }
+  }
+
+  if (filter.kind === "all") {
+    const bills = billsDueIn(ledger.cards, ledger.purchases, ledger.months, year, month, today);
+    for (const bill of bills) {
+      activities.push({
+        id: `bill-${bill.key}`,
+        day: bill.due.day,
+        title: `Fatura ${bill.card.name}`,
+        detail: bill.paid ? "Paga" : "A pagar",
+        amount: bill.total,
+        kind: "bill",
+        person: "",
+      });
+    }
+  }
+
+  for (const purchase of monthPurchases) {
+    activities.push({
       id: `purchase-${purchase.id}`,
       day: Number(purchase.date.slice(8, 10)),
       title: purchase.description || "Lançamento no cartão",
@@ -141,20 +220,32 @@ export function buildDashboard(
         ? `${cardName(ledger, purchase.cardId)} · ${purchase.person}`
         : cardName(ledger, purchase.cardId),
       amount: purchase.amount,
-      kind: "purchase" as const,
-    })),
-  ].sort((a, b) => b.day - a.day || a.title.localeCompare(b.title, "pt-BR"));
+      kind: "purchase",
+      person: purchase.person,
+    });
+  }
+
+  activities.sort((a, b) => b.day - a.day || a.title.localeCompare(b.title, "pt-BR"));
+
+  const free =
+    filter.kind === "all"
+      ? round2(totals.income - totals.fixed - totals.cards - totals.reserve)
+      : filter.kind === "mine"
+        ? round2(totals.income - totals.spent)
+        : 0;
 
   return {
     phrase: monthPhrase(year, month),
-    income: summary.income,
-    spent,
-    free: summary.free,
-    fixed: summary.fixed,
-    cards: summary.cards,
-    reserve: summary.reserve,
+    filter,
+    income: totals.income,
+    spent: totals.spent,
+    free,
+    fixed: totals.fixed,
+    cards: totals.cards,
+    reserve: totals.reserve,
     buckets,
     history,
     activities,
+    people,
   };
 }

@@ -16,7 +16,7 @@ A aba **Cartões** guarda cada cartão com limite, dia de fechamento e dia de ve
 
 ## Dashboard de gastos
 
-A aba **Gastos** mostra o total comprometido do mês (fixos + faturas + reserva), o que sobra, um gráfico dos últimos 6 meses e a lista de movimentos (rendas, fixos, compras e faturas).
+A aba **Gastos** mostra o total comprometido do mês (fixos + faturas + reserva), o que sobra, um gráfico dos últimos 6 meses e a lista de movimentos. Dá pra filtrar por **Tudo**, **Meus** (fixos, reserva e compras sem pessoa) ou por cada pessoa que já usou teu limite no cartão.
 
 ## Conta
 
