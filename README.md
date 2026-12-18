@@ -24,6 +24,10 @@ Dá para entrar com a conta Google ou com email e senha (Supabase Auth). Depois 
 
 Uma conta nova começa em dezembro de 2026 com os números da tela original: duas rendas somando R$ 1.000,00, um gasto fixo de R$ 322,00 e reserva de R$ 100,00.
 
+## App no celular (PWA)
+
+No Android/Chrome, o site oferece **Instalar**. No iPhone, usa Compartilhar → **Adicionar à Tela de Início**. O app abre em tela cheia (standalone), com ícone e tema verde do Próximo Mês.
+
 ## Rodar
 
 ```bash
