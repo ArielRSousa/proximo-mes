@@ -21,6 +21,7 @@ import {
   daysBetween,
   debts,
   dueLabel,
+  iOwe,
   knownPeople,
   nextBill,
   parseDateKey,
@@ -29,6 +30,7 @@ import {
   type Card,
   type CardColor,
   type Months,
+  type Payable,
   type Purchase,
   type SimpleDate,
 } from "@/lib/cards";
@@ -58,10 +60,13 @@ export function CardsView({
   today: SimpleDate;
   onUpdate: Update;
 }) {
-  const { cards, purchases } = ledger;
+  const { cards, purchases, payables } = ledger;
   const [editing, setEditing] = useState<Card | "new" | null>(null);
   const [launch, setLaunch] = useState<{ cardId?: string } | null>(null);
+  const [owing, setOwing] = useState(false);
   const owed = debts(purchases);
+  const owingGroups = iOwe(payables);
+  const people = knownPeople(purchases, payables);
 
   function setPurchases(change: (list: Purchase[]) => Purchase[]) {
     onUpdate((current) => ({ ...current, purchases: change(current.purchases) }));
@@ -71,9 +76,19 @@ export function CardsView({
     onUpdate((current) => ({ ...current, cards: change(current.cards) }));
   }
 
+  function setPayables(change: (list: Payable[]) => Payable[]) {
+    onUpdate((current) => ({ ...current, payables: change(current.payables ?? []) }));
+  }
+
   function settle(ids: string[], settled: boolean) {
     setPurchases((list) =>
       list.map((purchase) => (ids.includes(purchase.id) ? { ...purchase, settled } : purchase)),
+    );
+  }
+
+  function settlePayables(ids: string[], settled: boolean) {
+    setPayables((list) =>
+      list.map((payable) => (ids.includes(payable.id) ? { ...payable, settled } : payable)),
     );
   }
 
@@ -83,10 +98,19 @@ export function CardsView({
         <div>
           <p className="text-[13px] font-semibold tracking-[0.16em] text-leaf">CARTÕES</p>
           <h1 className="mt-3 max-w-[18em] text-[2.35rem] font-semibold leading-[1.12] tracking-[-0.03em] sm:text-[3.15rem]">
-            O limite que é seu e o que você emprestou.
+            Cartões, quem te deve e quem você deve.
           </h1>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 rounded-full border-line bg-white px-4"
+            onClick={() => setOwing(true)}
+          >
+            <Plus aria-hidden />
+            Eu devo
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -151,7 +175,7 @@ export function CardsView({
       )}
 
       {owed.length > 0 ? (
-        <section className="rounded-[28px] border border-line bg-white p-4 shadow-[0_10px_40px_rgba(23,48,40,0.04)] sm:p-5">
+        <section className="rounded-[24px] border border-line bg-white p-4 sm:p-5">
           <div className="flex items-center gap-3">
             <div className="grid size-11 place-items-center rounded-full bg-[#fbf1dc] text-amber">
               <HandCoins className="size-5" aria-hidden />
@@ -197,6 +221,73 @@ export function CardsView({
           </ul>
         </section>
       ) : null}
+
+      <section className="rounded-[24px] border border-line bg-white p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="grid size-11 place-items-center rounded-full bg-[#f8ece8] text-clay">
+              <HandCoins className="size-5" aria-hidden />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight">Quem você deve</h2>
+              <p className="text-sm text-mist">
+                {owingGroups.length === 0
+                  ? "Empréstimos, boletos de amigo, o que ainda falta pagar."
+                  : (
+                    <>
+                      Total em aberto:{" "}
+                      <strong className="font-semibold text-ink">
+                        {formatMoney(round2(owingGroups.reduce((sum, group) => sum + group.total, 0)))}
+                      </strong>
+                    </>
+                  )}
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            className="h-10 rounded-full px-4"
+            onClick={() => setOwing(true)}
+          >
+            <Plus aria-hidden />
+            Adicionar
+          </Button>
+        </div>
+        {owingGroups.length === 0 ? (
+          <p className="mt-4 border-t border-line pt-4 text-sm text-mist">
+            Nada em aberto. Quando pegar emprestado, anota aqui pra não esquecer.
+          </p>
+        ) : (
+          <ul className="mt-4 grid gap-3 md:grid-cols-2">
+            {owingGroups.map((group) => (
+              <li key={group.person} className="min-w-0 rounded-2xl bg-[#f6f8f6] p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="truncate font-semibold">{group.person}</p>
+                  <p className="font-semibold tabular-nums text-clay">{formatMoney(group.total)}</p>
+                </div>
+                <ul className="mt-2 space-y-1 text-sm text-mist">
+                  {group.items.map((item) => (
+                    <li key={item.id} className="flex justify-between gap-3">
+                      <span className="min-w-0 truncate">
+                        {item.description || "Sem descrição"} · {shortDate(item.date)}
+                      </span>
+                      <span className="shrink-0 tabular-nums">{formatMoney(item.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-3 h-10 w-full rounded-full border-line bg-white"
+                  onClick={() => settlePayables(group.items.map((item) => item.id), true)}
+                >
+                  Já paguei {group.person}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {cards.length > 0 ? (
         <PurchaseList
@@ -255,10 +346,22 @@ export function CardsView({
         />
       ) : null}
 
+      {owing ? (
+        <PayableDialog
+          people={people}
+          today={today}
+          onClose={() => setOwing(false)}
+          onSave={(payable) => {
+            setPayables((list) => [payable, ...list]);
+            setOwing(false);
+          }}
+        />
+      ) : null}
+
       {launch ? (
         <LaunchDialog
           cards={cards}
-          people={knownPeople(purchases)}
+          people={people}
           today={today}
           initialCardId={launch.cardId ?? cards[0]?.id}
           onClose={() => setLaunch(null)}
@@ -557,6 +660,145 @@ function PurchaseList({
         </ul>
       )}
     </section>
+  );
+}
+
+function PayableDialog({
+  people,
+  today,
+  onClose,
+  onSave,
+}: {
+  people: string[];
+  today: SimpleDate;
+  onClose: () => void;
+  onSave: (payable: Payable) => void;
+}) {
+  const formId = useId();
+  const [amount, setAmount] = useState("");
+  const [description, setDescription] = useState("");
+  const [person, setPerson] = useState("");
+  const [typingPerson, setTypingPerson] = useState(false);
+  const [date, setDate] = useState(dateKey(today));
+  const [error, setError] = useState<string | null>(null);
+  const parsed = parseMoney(amount);
+  const parsedDate = parseDateKey(date);
+
+  function submit(event: { preventDefault: () => void }) {
+    event.preventDefault();
+    const who = person.trim().slice(0, 40);
+    if (!who) {
+      setError("Diz pra quem você deve.");
+      return;
+    }
+    if (parsed === null || parsed <= 0) {
+      setError("Coloca o valor.");
+      return;
+    }
+    if (!parsedDate) {
+      setError("A data não ficou certa.");
+      return;
+    }
+    onSave({
+      id: crypto.randomUUID(),
+      person: who,
+      description: description.trim().slice(0, 60),
+      amount: parsed,
+      date: dateKey(parsedDate),
+      settled: false,
+    });
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="rounded-3xl sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Quem você deve</DialogTitle>
+          <DialogDescription>Anota o valor e a pessoa. Quando pagar, marca na lista.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="grid gap-4">
+          <div className="grid gap-2">
+            <Label htmlFor={`${formId}-amount`}>Valor</Label>
+            <div className="flex items-center rounded-2xl border border-input px-4 focus-within:border-forest">
+              <span className="text-lg font-semibold text-mist">R$</span>
+              <input
+                id={`${formId}-amount`}
+                autoFocus
+                inputMode="decimal"
+                value={amount}
+                placeholder="0,00"
+                className="h-12 w-full bg-transparent pl-2 text-lg font-semibold outline-none"
+                onChange={(event) => setAmount(event.target.value)}
+              />
+            </div>
+          </div>
+          <div className="grid gap-2">
+            <Label>Pra quem</Label>
+            <div className="flex flex-wrap gap-2">
+              {people.map((name) => (
+                <Chip
+                  key={name}
+                  active={!typingPerson && person === name}
+                  onClick={() => {
+                    setTypingPerson(false);
+                    setPerson(name);
+                  }}
+                >
+                  {name}
+                </Chip>
+              ))}
+              <Chip
+                active={typingPerson || (person !== "" && !people.includes(person))}
+                onClick={() => {
+                  setTypingPerson(true);
+                  setPerson("");
+                }}
+              >
+                Outra pessoa
+              </Chip>
+            </div>
+            {typingPerson || (person !== "" && !people.includes(person)) ? (
+              <Input
+                value={person}
+                placeholder="Nome"
+                className="h-11 rounded-xl"
+                maxLength={40}
+                onChange={(event) => setPerson(event.target.value)}
+              />
+            ) : null}
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor={`${formId}-desc`}>Sobre o quê (opcional)</Label>
+            <Input
+              id={`${formId}-desc`}
+              value={description}
+              placeholder="Empréstimo, jantar, boleto..."
+              className="h-11 rounded-xl"
+              maxLength={60}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor={`${formId}-date`}>Data</Label>
+            <Input
+              id={`${formId}-date`}
+              type="date"
+              value={date}
+              className="h-11 rounded-xl"
+              onChange={(event) => setDate(event.target.value)}
+            />
+          </div>
+          {error ? (
+            <p role="alert" className="text-sm text-clay">
+              {error}
+            </p>
+          ) : null}
+          <Button type="submit" className="h-12 rounded-full text-base">
+            Salvar dívida
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -19,6 +19,7 @@ const BUCKET_TONE: Record<SpendBucket["kind"], string> = {
   card: "bg-amber",
   reserve: "bg-leaf",
   lent: "bg-sand",
+  owe: "bg-clay",
 };
 
 const KIND_LABEL: Record<Activity["kind"], string> = {
@@ -26,6 +27,7 @@ const KIND_LABEL: Record<Activity["kind"], string> = {
   fixed: "Fixo",
   purchase: "Cartão",
   bill: "Fatura",
+  payable: "Dívida",
 };
 
 function filterKey(filter: DashboardFilter): string {
@@ -54,7 +56,10 @@ export function DashboardView({
   month: number;
   today: SimpleDate;
 }) {
-  const people = useMemo(() => knownPeople(ledger.purchases), [ledger.purchases]);
+  const people = useMemo(
+    () => knownPeople(ledger.purchases, ledger.payables ?? []),
+    [ledger.purchases, ledger.payables],
+  );
   const [selected, setSelected] = useState("all");
   const filter = parseFilter(selected, people);
   const snap = buildDashboard(ledger, year, month, today, filter);

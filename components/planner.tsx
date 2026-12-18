@@ -265,6 +265,9 @@ export function Planner({
               expenseCount={plan.expenses.length}
               billCount={bills.length}
               owed={owed.reduce((sum, debt) => sum + debt.total, 0)}
+              iOweTotal={ledger.payables
+                .filter((item) => !item.settled)
+                .reduce((sum, item) => sum + item.amount, 0)}
               onReserve={(reserve) => commit({ ...plan, reserve })}
             />
 
@@ -517,12 +520,14 @@ function MonthHero({
   expenseCount,
   billCount,
   owed,
+  iOweTotal,
   onReserve,
 }: {
   summary: Summary;
   expenseCount: number;
   billCount: number;
   owed: number;
+  iOweTotal: number;
   onReserve: (reserve: number) => void;
 }) {
   const short = summary.free < 0;
@@ -563,8 +568,12 @@ function MonthHero({
           />
         </div>
       </div>
-      {owed > 0 ? (
-        <p className="mt-3 text-sm text-white/75">Te devem {formatMoney(owed)} do cartão emprestado.</p>
+      {owed > 0 || iOweTotal > 0 ? (
+        <p className="mt-3 text-sm text-white/75">
+          {owed > 0 ? `Te devem ${formatMoney(owed)}` : null}
+          {owed > 0 && iOweTotal > 0 ? " · " : null}
+          {iOweTotal > 0 ? `Você deve ${formatMoney(iOweTotal)}` : null}
+        </p>
       ) : null}
     </section>
   );

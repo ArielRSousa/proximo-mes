@@ -1,4 +1,10 @@
-import { billsDueIn, knownPeople, type Purchase, type SimpleDate } from "@/lib/cards";
+import {
+  billsDueIn,
+  knownPeople,
+  type Payable,
+  type Purchase,
+  type SimpleDate,
+} from "@/lib/cards";
 import { round2 } from "@/lib/money";
 import {
   MONTHS,
@@ -14,7 +20,7 @@ export type SpendBucket = {
   id: string;
   label: string;
   amount: number;
-  kind: "fixed" | "card" | "reserve" | "lent";
+  kind: "fixed" | "card" | "reserve" | "lent" | "owe";
 };
 
 export type MonthBar = {
@@ -32,7 +38,7 @@ export type Activity = {
   title: string;
   detail: string;
   amount: number;
-  kind: "fixed" | "purchase" | "bill" | "income";
+  kind: "fixed" | "purchase" | "bill" | "income" | "payable";
   person: string;
 };
 
@@ -64,9 +70,16 @@ function samePerson(a: string, b: string): boolean {
   return a.trim().toLocaleLowerCase("pt-BR") === b.trim().toLocaleLowerCase("pt-BR");
 }
 
+function inMonth(date: string, year: number, month: number): boolean {
+  return date.startsWith(`${year}-${String(month).padStart(2, "0")}`);
+}
+
 function purchasesInMonth(purchases: Purchase[], year: number, month: number): Purchase[] {
-  const prefix = `${year}-${String(month).padStart(2, "0")}`;
-  return purchases.filter((purchase) => purchase.date.startsWith(prefix));
+  return purchases.filter((purchase) => inMonth(purchase.date, year, month));
+}
+
+function payablesInMonth(payables: Payable[], year: number, month: number): Payable[] {
+  return payables.filter((payable) => inMonth(payable.date, year, month));
 }
 
 function matchesFilter(purchase: Purchase, filter: DashboardFilter): boolean {
@@ -81,15 +94,36 @@ function monthSpend(
   month: number,
   today: SimpleDate,
   filter: DashboardFilter,
-): { income: number; spent: number; fixed: number; cards: number; reserve: number } {
+): {
+  income: number;
+  spent: number;
+  fixed: number;
+  cards: number;
+  reserve: number;
+  owe: number;
+} {
   const plan = ledger.months[monthKey(year, month)] ?? emptyPlan();
+  const payables = ledger.payables ?? [];
   const monthPurchases = purchasesInMonth(ledger.purchases, year, month).filter((purchase) =>
     matchesFilter(purchase, filter),
   );
   const purchaseTotal = round2(monthPurchases.reduce((sum, purchase) => sum + purchase.amount, 0));
+  const monthPayables = payablesInMonth(payables, year, month).filter((payable) => {
+    if (filter.kind === "all") return !payable.settled;
+    if (filter.kind === "mine") return false;
+    return !payable.settled && samePerson(payable.person, filter.name);
+  });
+  const oweTotal = round2(monthPayables.reduce((sum, payable) => sum + payable.amount, 0));
 
   if (filter.kind === "person") {
-    return { income: 0, spent: purchaseTotal, fixed: 0, cards: purchaseTotal, reserve: 0 };
+    return {
+      income: 0,
+      spent: round2(purchaseTotal + oweTotal),
+      fixed: 0,
+      cards: purchaseTotal,
+      reserve: 0,
+      owe: oweTotal,
+    };
   }
 
   if (filter.kind === "mine") {
@@ -102,6 +136,7 @@ function monthSpend(
       fixed,
       cards: purchaseTotal,
       reserve,
+      owe: 0,
     };
   }
 
@@ -109,10 +144,11 @@ function monthSpend(
   const summary = summarize(plan, bills);
   return {
     income: summary.income,
-    spent: round2(summary.fixed + summary.cards + summary.reserve),
+    spent: round2(summary.fixed + summary.cards + summary.reserve + oweTotal),
     fixed: summary.fixed,
     cards: summary.cards,
     reserve: summary.reserve,
+    owe: oweTotal,
   };
 }
 
@@ -124,11 +160,17 @@ export function buildDashboard(
   filter: DashboardFilter = { kind: "all" },
 ): DashboardSnapshot {
   const plan = ledger.months[monthKey(year, month)] ?? emptyPlan();
-  const people = knownPeople(ledger.purchases);
+  const payables = ledger.payables ?? [];
+  const people = knownPeople(ledger.purchases, payables);
   const totals = monthSpend(ledger, year, month, today, filter);
   const monthPurchases = purchasesInMonth(ledger.purchases, year, month).filter((purchase) =>
     matchesFilter(purchase, filter),
   );
+  const monthPayables = payablesInMonth(payables, year, month).filter((payable) => {
+    if (filter.kind === "mine" || payable.settled) return false;
+    if (filter.kind === "person") return samePerson(payable.person, filter.name);
+    return true;
+  });
 
   const buckets: SpendBucket[] =
     filter.kind === "person"
@@ -136,9 +178,15 @@ export function buildDashboard(
           [
             {
               id: "lent",
-              label: `Usou ${filter.name}`,
+              label: `${filter.name} te deve`,
               amount: totals.cards,
               kind: "lent" as const,
+            },
+            {
+              id: "owe",
+              label: `Você deve ${filter.name}`,
+              amount: totals.owe,
+              kind: "owe" as const,
             },
           ] satisfies SpendBucket[]
         ).filter((bucket) => bucket.amount > 0)
@@ -152,6 +200,9 @@ export function buildDashboard(
               kind: "card" as const,
             },
             { id: "reserve", label: "Reserva", amount: totals.reserve, kind: "reserve" as const },
+            ...(filter.kind === "all"
+              ? [{ id: "owe", label: "Você deve", amount: totals.owe, kind: "owe" as const }]
+              : []),
           ] satisfies SpendBucket[]
         ).filter((bucket) => bucket.amount > 0);
 
@@ -225,11 +276,23 @@ export function buildDashboard(
     });
   }
 
+  for (const payable of monthPayables) {
+    activities.push({
+      id: `payable-${payable.id}`,
+      day: Number(payable.date.slice(8, 10)),
+      title: payable.description || `Deve pra ${payable.person}`,
+      detail: `Você deve · ${payable.person}`,
+      amount: payable.amount,
+      kind: "payable",
+      person: payable.person,
+    });
+  }
+
   activities.sort((a, b) => b.day - a.day || a.title.localeCompare(b.title, "pt-BR"));
 
   const free =
     filter.kind === "all"
-      ? round2(totals.income - totals.fixed - totals.cards - totals.reserve)
+      ? round2(totals.income - totals.fixed - totals.cards - totals.reserve - totals.owe)
       : filter.kind === "mine"
         ? round2(totals.income - totals.spent)
         : 0;

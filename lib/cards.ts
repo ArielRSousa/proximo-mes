@@ -65,6 +65,22 @@ export type Debt = {
   items: Purchase[];
 };
 
+/** Money you owe someone — not tied to a card purchase. */
+export type Payable = {
+  id: string;
+  person: string;
+  description: string;
+  amount: number;
+  date: string;
+  settled: boolean;
+};
+
+export type OwedGroup = {
+  person: string;
+  total: number;
+  items: Payable[];
+};
+
 export function dateKey(date: SimpleDate): string {
   return `${monthKey(date.year, date.month)}-${String(date.day).padStart(2, "0")}`;
 }
@@ -232,14 +248,47 @@ export function debts(purchases: Purchase[]): Debt[] {
   return [...byPerson.values()].sort((a, b) => b.total - a.total);
 }
 
-export function knownPeople(purchases: Purchase[]): string[] {
+export function iOwe(payables: Payable[]): OwedGroup[] {
+  const byPerson = new Map<string, OwedGroup>();
+  for (const payable of payables) {
+    if (!payable.person || payable.settled) continue;
+    const key = payable.person.toLocaleLowerCase("pt-BR");
+    const group = byPerson.get(key) ?? { person: payable.person, total: 0, items: [] };
+    group.total = round2(group.total + payable.amount);
+    group.items.push(payable);
+    byPerson.set(key, group);
+  }
+  return [...byPerson.values()].sort((a, b) => b.total - a.total);
+}
+
+export function knownPeople(purchases: Purchase[], payables: Payable[] = []): string[] {
   const seen = new Map<string, string>();
   for (const purchase of [...purchases].reverse()) {
     if (!purchase.person) continue;
     const key = purchase.person.toLocaleLowerCase("pt-BR");
     if (!seen.has(key)) seen.set(key, purchase.person);
   }
+  for (const payable of [...payables].reverse()) {
+    if (!payable.person) continue;
+    const key = payable.person.toLocaleLowerCase("pt-BR");
+    if (!seen.has(key)) seen.set(key, payable.person);
+  }
   return [...seen.values()];
+}
+
+export function isPayable(value: unknown): value is Payable {
+  if (!value || typeof value !== "object") return false;
+  const payable = value as Payable;
+  return (
+    typeof payable.id === "string" &&
+    typeof payable.person === "string" &&
+    payable.person.trim() !== "" &&
+    typeof payable.description === "string" &&
+    Number.isFinite(payable.amount) &&
+    typeof payable.date === "string" &&
+    parseDateKey(payable.date) !== null &&
+    typeof payable.settled === "boolean"
+  );
 }
 
 export function dueLabel(today: SimpleDate, due: SimpleDate): string {

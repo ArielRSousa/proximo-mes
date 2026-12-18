@@ -1,4 +1,12 @@
-import { isCard, isPurchase, type Bill, type Card, type Purchase } from "@/lib/cards";
+import {
+  isCard,
+  isPayable,
+  isPurchase,
+  type Bill,
+  type Card,
+  type Payable,
+  type Purchase,
+} from "@/lib/cards";
 import { round2 } from "@/lib/money";
 
 export type Entry = {
@@ -19,6 +27,7 @@ export type Ledger = {
   months: Record<string, MonthPlan>;
   cards: Card[];
   purchases: Purchase[];
+  payables: Payable[];
 };
 
 export type Summary = {
@@ -117,6 +126,7 @@ export function seedLedger(): Ledger {
     },
     cards: [],
     purchases: [],
+    payables: [],
   };
 }
 
@@ -229,10 +239,11 @@ export function parseLedger(value: unknown): Ledger | null {
   for (const plan of Object.values(months)) {
     if (!isPlan(plan)) return null;
   }
-  const { cards = [], purchases = [] } = value as Partial<Ledger>;
+  const { cards = [], purchases = [], payables = [] } = value as Partial<Ledger>;
   if (!Array.isArray(cards) || !cards.every(isCard)) return null;
   if (!Array.isArray(purchases) || !purchases.every(isPurchase)) return null;
-  return { months, cards, purchases };
+  if (!Array.isArray(payables) || !payables.every(isPayable)) return null;
+  return { months, cards, purchases, payables };
 }
 
 /** Data saved by the version of the app that kept everything in the browser. */
