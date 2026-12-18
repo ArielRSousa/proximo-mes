@@ -30,6 +30,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CardsView } from "@/components/cards";
 import { DashboardView } from "@/components/dashboard";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CARD_COLORS, billsDueIn, debts, type Card, type SimpleDate } from "@/lib/cards";
 import { formatEditable, formatMoney, parseMoney } from "@/lib/money";
@@ -177,7 +178,7 @@ export function Planner({
               variant="outline"
               size="icon"
               aria-label="Ir para o mês atual"
-              className="size-11 rounded-full border-line bg-white text-forest hover:bg-white"
+              className="size-11 rounded-full border-line bg-surface text-forest hover:bg-surface"
               onClick={goToToday}
             >
               <RotateCcw />
@@ -195,7 +196,7 @@ export function Planner({
         ) : null}
 
         {hasLocal && !importDismissed ? (
-          <div className="flex flex-col gap-3 rounded-[28px] border border-line bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 rounded-[28px] border border-line bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-semibold">Achei números salvos neste navegador</p>
               <p className="text-sm text-mist">
@@ -233,7 +234,7 @@ export function Planner({
           className="gap-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList className="h-12 w-full rounded-full border border-line bg-white p-1 sm:w-fit">
+          <TabsList className="h-12 w-full rounded-full border border-line bg-surface p-1 sm:w-fit">
             <TabsTrigger
               value="month"
               className="h-full flex-1 rounded-full px-3 text-sm data-active:bg-forest data-active:text-white sm:flex-none sm:px-5 sm:text-[15px]"
@@ -256,7 +257,10 @@ export function Planner({
               Cartões
             </TabsTrigger>
           </TabsList>
-          <AccountMenu email={email} status={status} />
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <AccountMenu email={email} status={status} />
+          </div>
           </div>
 
           <TabsContent value="month" className="flex flex-col gap-4 pb-24 text-base sm:gap-5 sm:pb-6">
@@ -377,7 +381,7 @@ function AccountMenu({ email, status }: { email: string; status: SaveStatus }) {
           render={
             <Button
               variant="outline"
-              className="h-10 max-w-[14rem] rounded-full border-line bg-white px-4 text-ink hover:bg-white"
+              className="h-10 max-w-[14rem] rounded-full border-line bg-surface px-4 text-ink hover:bg-surface"
             />
           }
         >
@@ -434,7 +438,7 @@ function MonthSwitcher({
         render={
           <Button
             variant="outline"
-            className="h-11 rounded-full border-line bg-white px-4 text-base font-medium text-ink shadow-sm hover:bg-white"
+            className="h-11 rounded-full border-line bg-surface px-4 text-base font-medium text-ink shadow-sm hover:bg-surface"
           />
         }
       >
@@ -501,7 +505,7 @@ function MonthSwitcher({
           </button>
           <button
             type="button"
-            className="rounded-xl px-2 py-2 text-left text-sm font-medium text-clay hover:bg-[#f8ece8]"
+            className="rounded-xl px-2 py-2 text-left text-sm font-medium text-clay hover:bg-danger-soft"
             onClick={() => {
               setOpen(false);
               onClear();
@@ -600,7 +604,7 @@ function QuickAddBar({ onIncome, onExpense }: { onIncome: () => void; onExpense:
         <Button
           type="button"
           variant="outline"
-          className="h-12 rounded-2xl border-forest bg-white text-base text-forest"
+          className="h-12 rounded-2xl border-forest bg-surface text-base text-forest"
           onClick={onExpense}
         >
           <Plus aria-hidden />
@@ -637,7 +641,7 @@ function EntryList({
   onDelete: (id: string) => void;
 }) {
   return (
-    <section className="rounded-[24px] border border-line bg-white">
+    <section className="rounded-[24px] border border-line bg-surface">
       <div className="flex items-center justify-between gap-3 border-b border-line px-3 py-3 sm:px-4">
         <div className="min-w-0">
           <h2 className="text-base font-semibold tracking-tight">{title}</h2>
@@ -728,7 +732,7 @@ function PaySelect({
       value={current}
       onValueChange={(next) => onChange(next && next !== NO_CARD ? String(next) : undefined)}
     >
-      <SelectTrigger aria-label="Pago com" className="h-10 max-w-32 min-w-0 rounded-2xl border-[#e4ece7] bg-[#f6f8f6] sm:max-w-none sm:min-w-36">
+      <SelectTrigger aria-label="Pago com" className="h-10 max-w-32 min-w-0 rounded-2xl border-line bg-soft sm:max-w-none sm:min-w-36">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -753,7 +757,7 @@ function Timeline({ flow }: { flow: Movement }) {
   const [open, setOpen] = useState(false);
   if (flow.beats.length === 0) return null;
   return (
-    <section className="rounded-[24px] border border-line bg-white">
+    <section className="rounded-[24px] border border-line bg-surface">
       <button
         type="button"
         className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left sm:px-4"
@@ -773,7 +777,7 @@ function Timeline({ flow }: { flow: Movement }) {
               key={beat.id}
               className={cn(
                 "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 sm:px-4",
-                beat.balance < 0 && "bg-[#f8ece8]",
+                beat.balance < 0 && "bg-danger-soft",
               )}
             >
               <span className="grid size-8 place-items-center rounded-full bg-mint text-xs font-semibold text-forest tabular-nums">
@@ -824,7 +828,7 @@ function InlineName({ value, onCommit }: { value: string; onCommit: (name: strin
           if (event.key === "Enter") event.currentTarget.blur();
           if (event.key === "Escape") setEditing(false);
         }}
-        className="h-10 w-full rounded-xl border border-[#d5e3da] bg-white px-3 text-base font-medium outline-none focus:border-forest sm:max-w-xs"
+        className="h-10 w-full rounded-xl border border-input bg-surface px-3 text-base font-medium outline-none focus:border-forest sm:max-w-xs"
       />
     );
   }
@@ -882,7 +886,7 @@ function InlineAmount({
           if (event.key === "Escape") setEditing(false);
         }}
         className={cn(
-          "h-10 w-28 rounded-xl border border-[#d5e3da] bg-white px-2 text-right font-semibold tabular-nums outline-none focus:border-forest",
+          "h-10 w-28 rounded-xl border border-input bg-surface px-2 text-right font-semibold tabular-nums outline-none focus:border-forest",
           className,
         )}
       />
@@ -932,7 +936,7 @@ function DayInput({
           const next = Number(draft);
           if (Number.isInteger(next) && next >= 1) onChange(Math.min(max, next));
         }}
-        className="no-spin h-9 w-11 rounded-xl border border-[#e4ece7] bg-[#f6f8f6] text-center text-sm font-medium text-ink outline-none focus:border-forest"
+        className="no-spin h-9 w-11 rounded-xl border border-line bg-soft text-center text-sm font-medium text-ink outline-none focus:border-forest"
       />
     </label>
   );

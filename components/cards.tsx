@@ -105,7 +105,7 @@ export function CardsView({
           <Button
             type="button"
             variant="outline"
-            className="h-11 rounded-full border-line bg-white px-4"
+            className="h-11 rounded-full border-line bg-surface px-4"
             onClick={() => setOwing(true)}
           >
             <Plus aria-hidden />
@@ -114,7 +114,7 @@ export function CardsView({
           <Button
             type="button"
             variant="outline"
-            className="h-11 rounded-full border-line bg-white px-4"
+            className="h-11 rounded-full border-line bg-surface px-4"
             onClick={() => setEditing("new")}
           >
             <Plus aria-hidden />
@@ -130,7 +130,7 @@ export function CardsView({
       </section>
 
       {cards.length === 0 ? (
-        <section className="rounded-[28px] border border-dashed border-[#cfdcd4] bg-white p-8 text-center">
+        <section className="rounded-[28px] border border-dashed border-line bg-surface p-8 text-center">
           <div className="mx-auto grid size-12 place-items-center rounded-full bg-mint text-forest">
             <CreditCard className="size-5" aria-hidden />
           </div>
@@ -175,9 +175,9 @@ export function CardsView({
       )}
 
       {owed.length > 0 ? (
-        <section className="rounded-[24px] border border-line bg-white p-4 sm:p-5">
+        <section className="rounded-[24px] border border-line bg-surface p-4 sm:p-5">
           <div className="flex items-center gap-3">
-            <div className="grid size-11 place-items-center rounded-full bg-[#fbf1dc] text-amber">
+            <div className="grid size-11 place-items-center rounded-full bg-warn text-amber">
               <HandCoins className="size-5" aria-hidden />
             </div>
             <div>
@@ -192,7 +192,7 @@ export function CardsView({
           </div>
           <ul className="mt-4 grid gap-3 md:grid-cols-2">
             {owed.map((debt) => (
-              <li key={debt.person} className="min-w-0 rounded-2xl bg-[#f6f8f6] p-4">
+              <li key={debt.person} className="min-w-0 rounded-2xl bg-soft p-4">
                 <div className="flex items-center justify-between gap-3">
                   <p className="truncate font-semibold">{debt.person}</p>
                   <p className="font-semibold tabular-nums">{formatMoney(debt.total)}</p>
@@ -211,7 +211,7 @@ export function CardsView({
                 <Button
                   type="button"
                   variant="outline"
-                  className="mt-3 h-10 w-full rounded-full border-line bg-white"
+                  className="mt-3 h-10 w-full rounded-full border-line bg-surface"
                   onClick={() => settle(debt.items.map((item) => item.id), true)}
                 >
                   {debt.person} me pagou
@@ -222,10 +222,10 @@ export function CardsView({
         </section>
       ) : null}
 
-      <section className="rounded-[24px] border border-line bg-white p-4 sm:p-5">
+      <section className="rounded-[24px] border border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="grid size-11 place-items-center rounded-full bg-[#f8ece8] text-clay">
+            <div className="grid size-11 place-items-center rounded-full bg-danger-soft text-clay">
               <HandCoins className="size-5" aria-hidden />
             </div>
             <div>
@@ -260,7 +260,7 @@ export function CardsView({
         ) : (
           <ul className="mt-4 grid gap-3 md:grid-cols-2">
             {owingGroups.map((group) => (
-              <li key={group.person} className="min-w-0 rounded-2xl bg-[#f6f8f6] p-4">
+              <li key={group.person} className="min-w-0 rounded-2xl bg-soft p-4">
                 <div className="flex items-center justify-between gap-3">
                   <p className="truncate font-semibold">{group.person}</p>
                   <p className="font-semibold tabular-nums text-clay">{formatMoney(group.total)}</p>
@@ -278,7 +278,7 @@ export function CardsView({
                 <Button
                   type="button"
                   variant="outline"
-                  className="mt-3 h-10 w-full rounded-full border-line bg-white"
+                  className="mt-3 h-10 w-full rounded-full border-line bg-surface"
                   onClick={() => settlePayables(group.items.map((item) => item.id), true)}
                 >
                   Já paguei {group.person}
@@ -399,7 +399,7 @@ function CardTile({
   const landing = billMonthFor(card, today);
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-[28px] border border-line bg-white shadow-[0_10px_40px_rgba(23,48,40,0.04)]">
+    <article className="flex flex-col overflow-hidden rounded-[28px] border border-line bg-surface shadow-sm">
       <div className="flex items-start justify-between gap-3 p-5 text-white" style={{ background: color.bg }}>
         <div className="min-w-0">
           <p className="truncate text-lg font-semibold">{card.name}</p>
@@ -431,7 +431,7 @@ function CardTile({
             {formatMoney(available)}
           </p>
           <div
-            className="mt-3 h-2 overflow-hidden rounded-full bg-[#e7ece8]"
+            className="mt-3 h-2 overflow-hidden rounded-full bg-line"
             role="meter"
             aria-label={`Limite usado do ${card.name}`}
             aria-valuemin={0}
@@ -446,7 +446,7 @@ function CardTile({
           </p>
         </div>
 
-        <div className={cn("rounded-2xl p-4", urgent ? "bg-[#fbf1dc]" : "bg-[#f6f8f6]")}>
+        <div className={cn("rounded-2xl p-4", urgent ? "bg-warn" : "bg-soft")}>
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-sm text-mist">Fatura de {MONTHS[bill.month - 1]}</p>
@@ -482,7 +482,7 @@ function CardTile({
             <Button
               type="button"
               variant="outline"
-              className="mt-3 h-10 w-full rounded-full border-line bg-white"
+              className="mt-3 h-10 w-full rounded-full border-line bg-surface"
               onClick={() => onTogglePaid(bill.key, true)}
             >
               Já paguei essa fatura
@@ -542,7 +542,7 @@ function PurchaseList({
   ];
 
   return (
-    <section className="rounded-[28px] border border-line bg-white p-4 shadow-[0_10px_40px_rgba(23,48,40,0.04)] sm:p-5">
+    <section className="rounded-[28px] border border-line bg-surface p-4 shadow-sm sm:p-5">
       <h2 className="text-lg font-semibold tracking-tight">Lançamentos</h2>
       <div className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1">
         {chips.map((chip) => (
@@ -554,7 +554,7 @@ function PurchaseList({
               "h-9 shrink-0 rounded-full border px-4 text-sm font-medium",
               filter === chip.id
                 ? "border-forest bg-forest text-white"
-                : "border-line bg-white text-ink hover:bg-mint",
+                : "border-line bg-surface text-ink hover:bg-mint",
             )}
           >
             {chip.label}
@@ -597,7 +597,7 @@ function PurchaseList({
                       <span
                         className={cn(
                           "rounded-full px-2 py-0.5 text-xs font-medium",
-                          purchase.settled ? "bg-mint text-forest" : "bg-[#fbf1dc] text-amber",
+                          purchase.settled ? "bg-mint text-forest" : "bg-warn text-amber",
                         )}
                       >
                         {purchase.settled ? `${purchase.person} pagou` : `${purchase.person} deve`}
@@ -1191,7 +1191,7 @@ function CardDialog({
           </Button>
           {card ? (
             confirmDelete ? (
-              <div className="rounded-2xl bg-[#f8ece8] p-4 text-sm">
+              <div className="rounded-2xl bg-danger-soft p-4 text-sm">
                 <p className="text-clay">
                   {purchaseCount > 0
                     ? `Sai o cartão e ${purchaseCount === 1 ? "o lançamento dele" : `os ${purchaseCount} lançamentos dele`}.`
@@ -1219,7 +1219,7 @@ function CardDialog({
               <Button
                 type="button"
                 variant="ghost"
-                className="h-10 rounded-full text-clay hover:bg-[#f8ece8] hover:text-clay"
+                className="h-10 rounded-full text-clay hover:bg-danger-soft hover:text-clay"
                 onClick={() => setConfirmDelete(true)}
               >
                 <Trash2 aria-hidden />
@@ -1251,7 +1251,7 @@ function Chip({
       onClick={onClick}
       className={cn(
         "inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition",
-        active ? "border-forest bg-forest text-white" : "border-line bg-white text-ink hover:bg-mint",
+        active ? "border-forest bg-forest text-white" : "border-line bg-surface text-ink hover:bg-mint",
       )}
     >
       {dot ? (

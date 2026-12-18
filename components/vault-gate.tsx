@@ -4,6 +4,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { Eye, EyeOff, KeyRound, ShieldCheck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Planner } from "@/components/planner";
@@ -208,8 +209,11 @@ export function VaultGate({
   }
 
   return (
-    <main className="min-h-screen bg-paper px-4 py-10 text-ink">
-      <div className="mx-auto w-full max-w-md rounded-[28px] border border-line bg-white p-6 shadow-[0_10px_40px_rgba(23,48,40,0.06)]">
+    <main className="relative min-h-screen bg-paper px-4 py-10 text-ink">
+      <div className="absolute right-4 top-4 sm:right-8 sm:top-8">
+        <ThemeToggle />
+      </div>
+      <div className="mx-auto w-full max-w-md rounded-[28px] border border-line bg-surface p-6 shadow-sm">
         <div className="grid size-12 place-items-center rounded-2xl bg-mint text-forest">
           {mode === "setup" ? <ShieldCheck className="size-5" aria-hidden /> : <KeyRound className="size-5" aria-hidden />}
         </div>
@@ -372,7 +376,7 @@ function PassField({
 
 function RecoveryBanner({ recoveryKey, onDismiss }: { recoveryKey: string; onDismiss: () => void }) {
   return (
-    <div className="border-b border-amber/40 bg-[#fff7eb] px-4 py-3 text-ink">
+    <div className="border-b border-amber/40 bg-warn px-4 py-3 text-ink">
       <div className="mx-auto flex max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <p className="font-semibold">Guarda esta chave de recuperação</p>
@@ -385,7 +389,7 @@ function RecoveryBanner({ recoveryKey, onDismiss }: { recoveryKey: string; onDis
           <Button
             type="button"
             variant="outline"
-            className="h-10 rounded-full bg-white"
+            className="h-10 rounded-full bg-surface"
             onClick={() => void navigator.clipboard.writeText(recoveryKey)}
           >
             Copiar

@@ -103,7 +103,7 @@ export function DashboardView({
                 onClick={() => setSelected(chip.key)}
                 className={cn(
                   "shrink-0 rounded-full px-3.5 py-2 text-sm font-medium transition-colors",
-                  active ? "bg-forest text-white" : "border border-line bg-white text-ink hover:bg-mint",
+                  active ? "bg-forest text-white" : "border border-line bg-surface text-ink hover:bg-mint",
                 )}
               >
                 {chip.label}
@@ -114,7 +114,7 @@ export function DashboardView({
       </section>
 
       {empty ? (
-        <div className="rounded-[28px] border border-dashed border-line bg-white px-6 py-14 text-center">
+        <div className="rounded-[28px] border border-dashed border-line bg-surface px-6 py-14 text-center">
           <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-mint text-forest">
             <LayoutDashboard className="size-5" aria-hidden />
           </div>
@@ -225,7 +225,7 @@ export function DashboardView({
           </section>
 
           <section className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-            <article className="rounded-[28px] border border-line bg-white p-6">
+            <article className="rounded-[28px] border border-line bg-surface p-6">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <p className="text-[13px] font-semibold tracking-[0.14em] text-leaf">FLUXO</p>
@@ -287,7 +287,7 @@ export function DashboardView({
               </div>
             </article>
 
-            <article className="rounded-[28px] border border-line bg-white p-6">
+            <article className="rounded-[28px] border border-line bg-surface p-6">
               <p className="text-[13px] font-semibold tracking-[0.14em] text-leaf">COMPOSIÇÃO</p>
               <h2 className="mt-1 text-xl font-semibold tracking-tight">Pra onde foi</h2>
               {snap.buckets.length === 0 ? (
@@ -318,7 +318,7 @@ export function DashboardView({
             </article>
           </section>
 
-          <section className="rounded-[28px] border border-line bg-white p-6">
+          <section className="rounded-[28px] border border-line bg-surface p-6">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="text-[13px] font-semibold tracking-[0.14em] text-leaf">ATIVIDADES</p>
@@ -378,7 +378,7 @@ function MetricTile({
   icon: ReactNode;
 }) {
   return (
-    <article className="rounded-[28px] border border-line bg-white px-6 py-6">
+    <article className="rounded-[28px] border border-line bg-surface px-6 py-6">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm text-mist">{label}</p>

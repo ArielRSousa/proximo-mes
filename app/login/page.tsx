@@ -21,7 +21,7 @@ async function LoginGate({ searchParams }: { searchParams: Promise<{ erro?: stri
 
 export default function LoginPage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#f1f5f0]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-paper" />}>
       <LoginGate searchParams={searchParams} />
     </Suspense>
   );

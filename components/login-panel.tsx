@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CreditCard, Eye, EyeOff, HandCoins, Mail, MailCheck, TrendingUp } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -168,10 +169,13 @@ export function LoginPanel({ failure }: { failure: Failure | null }) {
         </p>
       </section>
 
-      <section className="flex items-start justify-center px-4 py-10 sm:px-8 lg:items-center">
+      <section className="relative flex items-start justify-center px-4 py-10 sm:px-8 lg:items-center">
+        <div className="absolute right-4 top-4 sm:right-8 sm:top-8">
+          <ThemeToggle />
+        </div>
         <div className="w-full max-w-sm">
           {sentTo ? (
-            <div className="rounded-[28px] border border-line bg-white p-6 shadow-[0_10px_40px_rgba(23,48,40,0.06)]">
+            <div className="rounded-[28px] border border-line bg-surface p-6 shadow-sm">
               <div className="grid size-12 place-items-center rounded-full bg-mint text-forest">
                 <MailCheck className="size-5" aria-hidden />
               </div>
@@ -193,7 +197,7 @@ export function LoginPanel({ failure }: { failure: Failure | null }) {
               </Button>
             </div>
           ) : (
-            <div className="rounded-[28px] border border-line bg-white p-6 shadow-[0_10px_40px_rgba(23,48,40,0.06)]">
+            <div className="rounded-[28px] border border-line bg-surface p-6 shadow-sm">
               <h2 className="text-2xl font-semibold tracking-tight">
                 {mode === "signin" ? "Entrar" : "Criar conta"}
               </h2>
@@ -228,7 +232,7 @@ export function LoginPanel({ failure }: { failure: Failure | null }) {
                 }}
                 className="mt-5"
               >
-                <TabsList className="h-11 w-full rounded-full border border-line bg-[#f6f8f6] p-1">
+                <TabsList className="h-11 w-full rounded-full border border-line bg-soft p-1">
                   <TabsTrigger
                     value="signin"
                     className="h-full rounded-full data-active:bg-forest data-active:text-white"

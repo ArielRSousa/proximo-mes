@@ -78,7 +78,7 @@ export function PwaRegister() {
 
   return (
     <div className="fixed inset-x-0 bottom-[4.75rem] z-50 px-3 sm:bottom-4 sm:px-4">
-      <div className="mx-auto flex max-w-lg items-start gap-3 rounded-[22px] border border-line bg-white p-3 shadow-[0_12px_40px_rgba(23,48,40,0.12)] sm:items-center">
+      <div className="mx-auto flex max-w-lg items-start gap-3 rounded-[22px] border border-line bg-surface p-3 shadow-[0_12px_40px_rgba(23,48,40,0.12)] sm:items-center">
         <div className="grid size-10 shrink-0 place-items-center rounded-2xl bg-mint text-forest">
           <Download className="size-4" aria-hidden />
         </div>
