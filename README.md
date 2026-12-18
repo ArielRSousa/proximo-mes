@@ -20,7 +20,7 @@ A aba **Gastos** mostra o total comprometido do mês (fixos + faturas + reserva)
 
 ## Conta
 
-Dá para entrar com a conta Google ou com email e senha (Supabase Auth). O botão do Google só funciona depois de ligar o provedor Google no Supabase (Authentication → Sign In / Providers → Google), com o Client ID e o Client Secret de um OAuth Client do Google Cloud cuja Authorized redirect URI seja `https://fksulfvddfjefjhjzpro.supabase.co/auth/v1/callback`. Enquanto estiver desligado, o botão avisa e a pessoa entra com email e senha. Os números ficam salvos na conta, numa linha da tabela `ledgers` por pessoa, e abrem igual em qualquer aparelho. Cada conta só lê e grava a própria linha (row level security). Quem já tinha números guardados no navegador, da versão sem login, vê um aviso para trazê-los para a conta.
+Dá para entrar com a conta Google ou com email e senha (Supabase Auth). Depois do login, o app pede uma **senha de criptografia** (diferente do login). O navegador cifra os números com **AES-GCM** antes de gravar em `ledgers`; no banco só fica ciphertext. A senha e a chave em claro não sobem pro servidor. Guarde a chave de recuperação da primeira vez — sem ela, esquecer a senha de criptografia perde o acesso aos números. Cada conta só lê e grava a própria linha (RLS). Dados antigos em texto claro migram pro cofre no primeiro desbloqueio.
 
 Uma conta nova começa em dezembro de 2026 com os números da tela original: duas rendas somando R$ 1.000,00, um gasto fixo de R$ 322,00 e reserva de R$ 100,00.
 
@@ -40,7 +40,7 @@ NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 ```
 
-A chave publicável é feita para ir ao navegador; quem protege os dados é a row level security.
+A chave publicável é feita para ir ao navegador. Quem protege o conteúdo é a criptografia de ponta a ponta no cliente; a RLS só limita quem acessa cada linha cifrada.
 
 ## Publicar na Vercel
 

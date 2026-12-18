@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { encryptLedger } from "@/lib/crypto/vault";
 import type { Ledger } from "@/lib/plan";
 import { createClient } from "@/lib/supabase/client";
 
@@ -9,7 +10,7 @@ export type SaveStatus = "saved" | "saving" | "error";
 
 const SAVE_DELAY_MS = 500;
 
-export function useLedger(initial: Ledger, userId: string) {
+export function useLedger(initial: Ledger, userId: string, dek: CryptoKey) {
   const [ledger, setLedger] = useState(initial);
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [supabase] = useState(createClient);
@@ -20,11 +21,17 @@ export function useLedger(initial: Ledger, userId: string) {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     const snapshot = latest.current;
-    const { error } = await supabase
-      .from("ledgers")
-      .upsert({ user_id: userId, data: snapshot, updated_at: new Date().toISOString() });
-    if (latest.current !== snapshot) return;
-    setStatus(error ? "error" : "saved");
+    try {
+      const sealed = await encryptLedger(snapshot, dek);
+      const { error } = await supabase
+        .from("ledgers")
+        .upsert({ user_id: userId, data: sealed, updated_at: new Date().toISOString() });
+      if (latest.current !== snapshot) return;
+      setStatus(error ? "error" : "saved");
+    } catch {
+      if (latest.current !== snapshot) return;
+      setStatus("error");
+    }
   }
 
   function update(updater: (ledger: Ledger) => Ledger) {

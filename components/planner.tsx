@@ -55,6 +55,7 @@ import {
   type Movement,
   type Summary,
 } from "@/lib/plan";
+import { forgetDek } from "@/lib/crypto/vault";
 import { createClient } from "@/lib/supabase/client";
 import { useLedger, type SaveStatus } from "@/lib/sync";
 
@@ -67,15 +68,18 @@ export function Planner({
   initialLedger,
   userId,
   email,
+  dek,
 }: {
   initialToday: SimpleDate;
   initialLedger: Ledger | null;
   userId: string;
   email: string;
+  dek: CryptoKey;
 }) {
   const { ledger, update: updateLedger, status, retry } = useLedger(
     initialLedger ?? seedLedger(),
     userId,
+    dek,
   );
   const hasLocal = useSyncExternalStore(
     noSubscription,
@@ -351,6 +355,7 @@ function AccountMenu({ email, status }: { email: string; status: SaveStatus }) {
 
   async function signOut() {
     setLeaving(true);
+    forgetDek();
     await createClient().auth.signOut();
     router.replace("/login");
     router.refresh();
