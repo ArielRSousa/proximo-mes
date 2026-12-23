@@ -19,7 +19,7 @@ A aba **Cartões** guarda cada cartão com limite, dia de fechamento e dia de ve
 
 **Mês** mostra o que entra, o que sai, a reserva, a linha do mês e as faturas em aberto de cada cartão.
 
-**Painel** mostra os gastos dos últimos 12 meses, o que está em aberto, quando o mês fica mais folgado e quanto foi emprestado no último ano, pra quem e quem ainda deve.
+**Painel** mostra os gastos dos últimos 12 meses, o que está em aberto, quando o mês fica mais folgado e quanto foi emprestado no último ano, pra quem e quem ainda deve. No mês atual, o livre desconta a fatura que já está aberta, e o gasto conta só as compras suas no cartão. O que foi emprestado aparece à parte.
 
 **Cartões** guarda os cartões, as compras e as pessoas: quem te deve e quem você deve. O filtro por pessoa fica só neste menu.
 

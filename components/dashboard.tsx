@@ -36,7 +36,11 @@ export function DashboardView({
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Gastou neste mês" value={formatMoney(bi.spentMonth)} hint={`Entrou ${formatMoney(bi.incomeMonth)}`} />
+        <Kpi
+          label="Gastou neste mês"
+          value={formatMoney(bi.spentMonth)}
+          hint={`Gastos e compras suas no cartão. Entrou ${formatMoney(bi.incomeMonth)}`}
+        />
         <Kpi label="Livre neste mês" value={formatMoney(bi.freeMonth)} hint="Depois de gastos, faturas, reserva e o que você deve" tone={bi.freeMonth < 0 ? "bad" : "good"} />
         <Kpi label="Devendo nos cartões" value={formatMoney(bi.cardDebt)} hint="Limite ainda ocupado" />
         <Kpi label="Te devem" value={formatMoney(bi.theyOwe)} hint="O que ainda não voltou" />
@@ -67,7 +71,7 @@ export function DashboardView({
       <section className="grid gap-4 lg:grid-cols-2">
         <article className="rounded-[28px] border border-line bg-surface p-4 sm:p-5">
           <h2 className="text-lg font-semibold tracking-tight">Últimos 12 meses</h2>
-          <p className="mt-1 text-sm text-mist">Barra escura é gasto. Barra clara é renda.</p>
+          <p className="mt-1 text-sm text-mist">Barra escura é gasto e compra no cartão. Barra clara é renda.</p>
           <div className="mt-5 flex h-44 items-end gap-1.5 overflow-x-auto pb-1">
             {bi.history.map((bar) => {
               const current = bar.year === year && bar.month === month;

@@ -3,7 +3,9 @@ import {
   debts,
   iOwe,
   knownPeople,
+  nextBill,
   usedLimit,
+  type Bill,
   type Payable,
   type Purchase,
   type SimpleDate,
@@ -93,6 +95,18 @@ function matchesFilter(purchase: Purchase, filter: DashboardFilter): boolean {
   return samePerson(purchase.person, filter.name);
 }
 
+function billsForMonth(ledger: Ledger, year: number, month: number, today: SimpleDate): Bill[] {
+  const due = billsDueIn(ledger.cards, ledger.purchases, ledger.months, year, month, today);
+  if (year !== today.year || month !== today.month) return due;
+  const upcoming = ledger.cards
+    .map((card) => nextBill(card, ledger.purchases, ledger.months, today))
+    .filter(
+      (bill) =>
+        bill.total > 0 && !due.some((monthBill) => monthBill.card.id === bill.card.id && monthBill.key === bill.key),
+    );
+  return [...due, ...upcoming];
+}
+
 function monthSpend(
   ledger: Ledger,
   year: number,
@@ -104,6 +118,8 @@ function monthSpend(
   spent: number;
   fixed: number;
   cards: number;
+  bill: number;
+  lent: number;
   reserve: number;
   owe: number;
 } {
@@ -126,6 +142,8 @@ function monthSpend(
       spent: round2(purchaseTotal + oweTotal),
       fixed: 0,
       cards: purchaseTotal,
+      bill: purchaseTotal,
+      lent: purchaseTotal,
       reserve: 0,
       owe: oweTotal,
     };
@@ -137,21 +155,31 @@ function monthSpend(
     const income = round2(plan.incomes.reduce((sum, entry) => sum + entry.amount, 0));
     return {
       income,
-      spent: round2(fixed + purchaseTotal + reserve),
+      spent: round2(fixed + purchaseTotal),
       fixed,
       cards: purchaseTotal,
+      bill: purchaseTotal,
+      lent: 0,
       reserve,
       owe: 0,
     };
   }
 
-  const bills = billsDueIn(ledger.cards, ledger.purchases, ledger.months, year, month, today);
+  const bills = billsForMonth(ledger, year, month, today);
   const summary = summarize(plan, bills);
+  const personalCards = round2(
+    monthPurchases.filter((purchase) => purchase.person.trim() === "").reduce((sum, purchase) => sum + purchase.amount, 0),
+  );
+  const lent = round2(
+    monthPurchases.filter((purchase) => purchase.person.trim() !== "").reduce((sum, purchase) => sum + purchase.amount, 0),
+  );
   return {
     income: summary.income,
-    spent: round2(summary.fixed + summary.cards + summary.reserve + oweTotal),
+    spent: round2(summary.fixed + personalCards),
     fixed: summary.fixed,
-    cards: summary.cards,
+    cards: personalCards,
+    bill: summary.cards,
+    lent,
     reserve: summary.reserve,
     owe: oweTotal,
   };
@@ -200,13 +228,16 @@ export function buildDashboard(
             { id: "fixed", label: "Gastos", amount: totals.fixed, kind: "fixed" as const },
             {
               id: "cards",
-              label: filter.kind === "mine" ? "Meus no cartão" : "Faturas do cartão",
+              label: "Meus no cartão",
               amount: totals.cards,
               kind: "card" as const,
             },
             { id: "reserve", label: "Reserva", amount: totals.reserve, kind: "reserve" as const },
             ...(filter.kind === "all"
-              ? [{ id: "owe", label: "Você deve", amount: totals.owe, kind: "owe" as const }]
+              ? [
+                  { id: "lent", label: "Emprestado", amount: totals.lent, kind: "lent" as const },
+                  { id: "owe", label: "Você deve", amount: totals.owe, kind: "owe" as const },
+                ]
               : []),
           ] satisfies SpendBucket[]
         ).filter((bucket) => bucket.amount > 0);
@@ -220,7 +251,7 @@ export function buildDashboard(
       year: point.year,
       month: point.month,
       label: MONTHS[point.month - 1].slice(0, 3),
-      spent: pointTotals.spent,
+      spent: round2(pointTotals.spent + (filter.kind === "all" ? pointTotals.lent : 0)),
       income: pointTotals.income,
     });
   }
@@ -257,7 +288,7 @@ export function buildDashboard(
   }
 
   if (filter.kind === "all") {
-    const bills = billsDueIn(ledger.cards, ledger.purchases, ledger.months, year, month, today);
+    const bills = billsForMonth(ledger, year, month, today);
     for (const bill of bills) {
       activities.push({
         id: `bill-${bill.key}`,
@@ -301,9 +332,9 @@ export function buildDashboard(
 
   const free =
     filter.kind === "all"
-      ? round2(totals.income - totals.fixed - totals.cards - totals.reserve - totals.owe)
+      ? round2(totals.income - totals.fixed - totals.bill - totals.reserve - totals.owe)
       : filter.kind === "mine"
-        ? round2(totals.income - totals.spent)
+        ? round2(totals.income - totals.spent - totals.reserve)
         : 0;
 
   return {
@@ -419,7 +450,7 @@ export function buildBi(ledger: Ledger, year: number, month: number, today: Simp
     const fixed = round2(plan.expenses.reduce((sum, entry) => sum + entry.amount, 0));
     const reserve = round2(Math.max(0, plan.reserve));
     const cards = round2(
-      billsDueIn(ledger.cards, ledger.purchases, ledger.months, point.year, point.month, today).reduce(
+      billsForMonth(ledger, point.year, point.month, today).reduce(
         (sum, bill) => sum + bill.total - bill.fixedTotal,
         0,
       ),
