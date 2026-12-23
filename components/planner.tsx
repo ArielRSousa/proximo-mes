@@ -128,9 +128,15 @@ export function Planner({
   const flow = movement(plan, cursor.year, cursor.month, monthBills);
   const cardDebt = openCards.reduce((sum, item) => sum + item.bill.total, 0);
   const monthPurchases = ledger.purchases
-    .filter((purchase) => purchase.date.startsWith(key))
+    .filter((purchase) => purchase.date.startsWith(key) && purchase.person.trim() === "")
     .sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
   const monthPurchaseTotal = round2(monthPurchases.reduce((sum, purchase) => sum + purchase.amount, 0));
+  const monthLentTotal = round2(
+    ledger.purchases
+      .filter((purchase) => purchase.date.startsWith(key) && purchase.person.trim() !== "")
+      .reduce((sum, purchase) => sum + purchase.amount, 0),
+  );
+  const personalSpend = round2(summary.fixed + monthPurchaseTotal);
   const people = knownPeople(ledger.purchases, ledger.payables ?? []);
   const maxDay = daysInMonth(cursor.year, cursor.month);
   const previous = shiftMonth(cursor.year, cursor.month, -1);
@@ -379,7 +385,8 @@ export function Planner({
           <div className="flex flex-col gap-4 pb-24 text-base sm:gap-5 sm:pb-6">
             <MonthHero
               summary={summary}
-              expenseCount={plan.expenses.length}
+              personalSpend={personalSpend}
+              expenseCount={plan.expenses.length + monthPurchases.length}
               cardDebt={cardDebt}
               cardLines={openCards
                 .filter((item) => item.bill.total > 0)
@@ -419,33 +426,41 @@ export function Planner({
               />
             </div>
 
-            {monthPurchases.length > 0 ? (
+            {monthPurchases.length > 0 || monthLentTotal > 0 ? (
               <section className="rounded-[24px] border border-line bg-surface p-4">
                 <div className="flex items-baseline justify-between gap-3">
-                  <h2 className="text-lg font-semibold tracking-tight">Gastos no cartão</h2>
+                  <h2 className="text-lg font-semibold tracking-tight">Meus gastos no cartão</h2>
                   <p className="text-lg font-semibold tabular-nums">{formatMoney(monthPurchaseTotal)}</p>
                 </div>
                 <p className="mt-1 text-sm text-mist">
-                  Compras deste mês. Se o cartão fecha depois, a fatura vence no mês seguinte.
+                  Só o que é seu neste mês. O que foi emprestado fica de fora.
                 </p>
-                <ul className="mt-3 divide-y divide-line border-t border-line">
-                  {monthPurchases.map((purchase) => {
-                    const card = ledger.cards.find((item) => item.id === purchase.cardId);
-                    const date = purchase.date.slice(8);
-                    return (
-                      <li key={purchase.id} className="flex items-center justify-between gap-3 py-3">
-                        <div className="min-w-0">
-                          <p className="truncate font-medium">{purchase.description}</p>
-                          <p className="text-sm text-mist">
-                            {Number(date)} {MONTHS[cursor.month - 1].slice(0, 3)} · {card?.name ?? "Cartão"}
-                            {purchase.person ? ` · ${purchase.person}` : ""}
-                          </p>
-                        </div>
-                        <p className="font-semibold tabular-nums">{formatMoney(purchase.amount)}</p>
-                      </li>
-                    );
-                  })}
-                </ul>
+                {monthPurchases.length > 0 ? (
+                  <ul className="mt-3 divide-y divide-line border-t border-line">
+                    {monthPurchases.map((purchase) => {
+                      const card = ledger.cards.find((item) => item.id === purchase.cardId);
+                      const date = purchase.date.slice(8);
+                      return (
+                        <li key={purchase.id} className="flex items-center justify-between gap-3 py-3">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">{purchase.description}</p>
+                            <p className="text-sm text-mist">
+                              {Number(date)} {MONTHS[cursor.month - 1].slice(0, 3)} · {card?.name ?? "Cartão"}
+                            </p>
+                          </div>
+                          <p className="font-semibold tabular-nums">{formatMoney(purchase.amount)}</p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="mt-3 text-sm text-mist">Nenhum gasto seu no cartão neste mês.</p>
+                )}
+                {monthLentTotal > 0 ? (
+                  <p className="mt-3 text-sm text-mist">
+                    Emprestado neste mês: {formatMoney(monthLentTotal)}. Isso entra na fatura, mas não nos seus gastos.
+                  </p>
+                ) : null}
               </section>
             ) : null}
 
@@ -722,6 +737,7 @@ function MonthSwitcher({
 
 function MonthHero({
   summary,
+  personalSpend,
   expenseCount,
   cardDebt,
   cardLines,
@@ -730,6 +746,7 @@ function MonthHero({
   onReserve,
 }: {
   summary: Summary;
+  personalSpend: number;
   expenseCount: number;
   cardDebt: number;
   cardLines: string[];
@@ -760,8 +777,8 @@ function MonthHero({
       <div className="mt-4 grid grid-cols-3 gap-2">
         <HeroChip
           label="Gastos"
-          value={formatMoney(summary.fixed + summary.cards)}
-          hint={summary.cards > 0 ? "Inclui a fatura do cartão" : commitmentLabel(expenseCount)}
+          value={formatMoney(personalSpend)}
+          hint={commitmentLabel(expenseCount)}
         />
         <HeroChip
           label="Devendo nos cartões"
