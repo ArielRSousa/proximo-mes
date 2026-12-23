@@ -37,7 +37,7 @@ export function DashboardView({
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Gastou neste mês" value={formatMoney(bi.spentMonth)} hint={`Entrou ${formatMoney(bi.incomeMonth)}`} />
-        <Kpi label="Livre neste mês" value={formatMoney(bi.freeMonth)} hint="Depois de fixos, faturas, reserva e o que você deve" tone={bi.freeMonth < 0 ? "bad" : "good"} />
+        <Kpi label="Livre neste mês" value={formatMoney(bi.freeMonth)} hint="Depois de gastos, faturas, reserva e o que você deve" tone={bi.freeMonth < 0 ? "bad" : "good"} />
         <Kpi label="Devendo nos cartões" value={formatMoney(bi.cardDebt)} hint="Limite ainda ocupado" />
         <Kpi label="Te devem" value={formatMoney(bi.theyOwe)} hint="O que ainda não voltou" />
       </section>

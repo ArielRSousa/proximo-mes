@@ -511,7 +511,7 @@ function CardTile({
           </p>
           {bill.fixedTotal > 0 ? (
             <p className="mt-1 text-sm text-mist">
-              Inclui {formatMoney(bill.fixedTotal)} de gastos fixos:{" "}
+              Inclui {formatMoney(bill.fixedTotal)} de gastos:{" "}
               {bill.items
                 .filter((item) => item.fixed)
                 .map((item) => item.purchase.description)

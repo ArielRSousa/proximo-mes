@@ -31,15 +31,17 @@ import { CardsView } from "@/components/cards";
 import { DashboardView } from "@/components/dashboard";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CARD_COLORS, billsDueIn, debts, knownPeople, nextBill, type Card, type SimpleDate } from "@/lib/cards";
+import { CARD_COLORS, billsDueIn, dateKey, debts, knownPeople, nextBill, type Card, type SimpleDate } from "@/lib/cards";
 import { formatEditable, formatMoney, parseMoney } from "@/lib/money";
 import {
   MONTHS,
   clonePlan,
+  clampDay,
   commitmentLabel,
   daysInMonth,
   emptyPlan,
   hasContent,
+  installmentShare,
   monthKey,
   monthPhrase,
   movement,
@@ -135,6 +137,21 @@ export function Planner({
   }
 
   function removeEntry(kind: "incomes" | "expenses", id: string) {
+    const target = plan[kind].find((entry) => entry.id === id);
+    if (kind === "expenses" && target?.seriesId) {
+      updateLedger((current) => {
+        const months = { ...current.months };
+        for (const [monthId, monthPlan] of Object.entries(months)) {
+          if (monthId < key) continue;
+          months[monthId] = {
+            ...monthPlan,
+            expenses: monthPlan.expenses.filter((entry) => entry.seriesId !== target.seriesId),
+          };
+        }
+        return { ...current, months };
+      });
+      return;
+    }
     commit({
       ...plan,
       [kind]: plan[kind].filter((entry) => entry.id !== id),
@@ -145,9 +162,76 @@ export function Planner({
     commit({ ...plan, [kind]: [...plan[kind], entry] });
   }
 
+  function addExpense(draft: {
+    name: string;
+    total: number;
+    day: number;
+    cardId?: string;
+    installments: number;
+  }) {
+    const count = Math.max(1, Math.round(draft.installments));
+    if (draft.cardId && count > 1) {
+      const day = clampDay(draft.day, cursor.year, cursor.month);
+      updateLedger((current) => ({
+        ...current,
+        purchases: [
+          ...current.purchases,
+          {
+            id: crypto.randomUUID(),
+            cardId: draft.cardId!,
+            description: draft.name,
+            amount: draft.total,
+            installments: count,
+            date: dateKey({ year: cursor.year, month: cursor.month, day }),
+            person: "",
+            settled: false,
+          },
+        ],
+      }));
+      return;
+    }
+
+    const seriesId = count > 1 ? crypto.randomUUID() : undefined;
+    updateLedger((current) => {
+      const months = { ...current.months };
+      const base = months[key] ?? emptyPlan();
+      for (let index = 0; index < count; index += 1) {
+        const point = shiftMonth(cursor.year, cursor.month, index);
+        const monthId = monthKey(point.year, point.month);
+        let monthPlan = months[monthId] ?? emptyPlan();
+        if (index > 0 && !hasContent(monthPlan)) {
+          monthPlan = {
+            incomes: base.incomes.map((entry) => ({ ...entry, id: crypto.randomUUID() })),
+            expenses: base.expenses
+              .filter((entry) => (entry.installments ?? 1) <= 1)
+              .map((entry) => ({ ...entry, id: crypto.randomUUID() })),
+            reserve: base.reserve,
+          };
+        }
+        const entry: Entry = {
+          id: crypto.randomUUID(),
+          name: draft.name,
+          amount: installmentShare(draft.total, count, index),
+          day: clampDay(draft.day, point.year, point.month),
+          ...(draft.cardId ? { cardId: draft.cardId } : {}),
+          ...(seriesId ? { seriesId, installment: index + 1, installments: count } : {}),
+        };
+        months[monthId] = { ...monthPlan, expenses: [...monthPlan.expenses, entry] };
+      }
+      return { ...current, months };
+    });
+  }
+
   function copyPrevious() {
     if (!previousPlan) return;
-    commit(clonePlan(previousPlan));
+    const brought = clonePlan(previousPlan);
+    commit({
+      ...brought,
+      expenses: [
+        ...brought.expenses,
+        ...plan.expenses.filter((entry) => (entry.installments ?? 1) > 1),
+      ],
+    });
     setConfirm(null);
   }
 
@@ -308,7 +392,7 @@ export function Planner({
               <EntryList
                 title="O que sai"
                 total={summary.fixed}
-                empty="Nenhum gasto fixo. Toca em + Gasto."
+                empty="Nenhum gasto ainda. Toca em + Gasto."
                 dayLabel="Dia"
                 entries={plan.expenses}
                 cards={ledger.cards}
@@ -398,7 +482,11 @@ export function Planner({
           maxDay={maxDay}
           onClose={() => setDialog(null)}
           onAdd={(entry) => {
-            addEntry(dialog === "income" ? "incomes" : "expenses", entry);
+            addEntry("incomes", entry);
+            setDialog(null);
+          }}
+          onAddExpense={(draft) => {
+            addExpense(draft);
             setDialog(null);
           }}
         />
@@ -623,7 +711,7 @@ function MonthHero({
         </div>
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2">
-        <HeroChip label="Fixos" value={formatMoney(summary.fixed)} hint={commitmentLabel(expenseCount)} />
+        <HeroChip label="Gastos" value={formatMoney(summary.fixed)} hint={commitmentLabel(expenseCount)} />
         <HeroChip
           label="Devendo nos cartões"
           value={formatMoney(cardDebt)}
@@ -744,6 +832,11 @@ function EntryList({
                       value={entry.cardId}
                       onChange={(cardId) => onChange(entry.id, { cardId })}
                     />
+                  ) : null}
+                  {(entry.installments ?? 1) > 1 ? (
+                    <span className="text-[12px] text-mist">
+                      Parcela {entry.installment} de {entry.installments}
+                    </span>
                   ) : null}
                   {cards.some((card) => card.id === entry.cardId) ? (
                     <span className="text-[12px] text-mist">
@@ -1004,31 +1097,43 @@ function DayInput({
   );
 }
 
+const PARCEL_CHOICES = [1, 2, 3, 4, 5, 6, 10, 12];
+
 function EntryDialog({
   kind,
   cards,
   maxDay,
   onClose,
   onAdd,
+  onAddExpense,
 }: {
   kind: "income" | "expense";
   cards: Card[];
   maxDay: number;
   onClose: () => void;
   onAdd: (entry: Entry) => void;
+  onAddExpense: (draft: {
+    name: string;
+    total: number;
+    day: number;
+    cardId?: string;
+    installments: number;
+  }) => void;
 }) {
   const formId = useId();
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [day, setDay] = useState(kind === "income" ? "5" : "10");
   const [cardId, setCardId] = useState<string | undefined>(undefined);
+  const [installments, setInstallments] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const income = kind === "income";
   const onCard = cards.some((card) => card.id === cardId);
+  const parsed = parseMoney(amount);
+  const needsDay = income || !onCard || installments > 1;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const parsed = parseMoney(amount);
     const dayNumber = Number(day);
     if (!name.trim()) {
       setError("Diz o nome.");
@@ -1038,34 +1143,43 @@ function EntryDialog({
       setError("O valor precisa ser maior que zero.");
       return;
     }
-    if (!onCard && (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > maxDay)) {
+    if (needsDay && (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > maxDay)) {
       setError(`O dia fica entre 1 e ${maxDay}.`);
+      return;
+    }
+    if (!income) {
+      onAddExpense({
+        name: name.trim().slice(0, 60),
+        total: parsed,
+        day: needsDay ? dayNumber : Math.min(maxDay, Math.max(1, dayNumber || 1)),
+        ...(onCard ? { cardId } : {}),
+        installments,
+      });
       return;
     }
     onAdd({
       id: crypto.randomUUID(),
       name: name.trim().slice(0, 60),
       amount: parsed,
-      day: onCard ? Math.min(maxDay, Math.max(1, dayNumber || 1)) : dayNumber,
-      ...(onCard ? { cardId } : {}),
+      day: dayNumber,
     });
   }
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="rounded-3xl sm:max-w-md">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto rounded-3xl sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{income ? "Nova renda" : "Novo gasto fixo"}</DialogTitle>
+          <DialogTitle>{income ? "Nova renda" : "Novo gasto"}</DialogTitle>
           <DialogDescription>
             {income
               ? "O que você espera receber neste mês, e em que dia."
-              : "O que já está combinado para sair neste mês, e em que dia."}
+              : "O que sai neste mês. Se for parcelado, as próximas parcelas entram nos meses seguintes."}
           </DialogDescription>
         </DialogHeader>
         <form id={formId} onSubmit={submit} className="grid gap-3">
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-2">
-              <Label htmlFor={`${formId}-amount`}>Valor</Label>
+              <Label htmlFor={`${formId}-amount`}>{!income && installments > 1 ? "Valor total" : "Valor"}</Label>
               <Input
                 id={`${formId}-amount`}
                 autoFocus
@@ -1077,12 +1191,7 @@ function EntryDialog({
                 onChange={(event) => setAmount(event.target.value)}
               />
             </div>
-            {onCard ? (
-              <div className="grid gap-2">
-                <Label>Pago com</Label>
-                <PaySelect cards={cards} value={cardId} onChange={setCardId} />
-              </div>
-            ) : (
+            {needsDay ? (
               <div className="grid gap-2">
                 <Label htmlFor={`${formId}-day`}>Dia</Label>
                 <Input
@@ -1093,6 +1202,11 @@ function EntryDialog({
                   className="h-12 text-lg"
                   onChange={(event) => setDay(event.target.value.replace(/\D/g, "").slice(0, 2))}
                 />
+              </div>
+            ) : (
+              <div className="grid gap-2">
+                <Label>Pago com</Label>
+                <PaySelect cards={cards} value={cardId} onChange={setCardId} />
               </div>
             )}
           </div>
@@ -1108,16 +1222,44 @@ function EntryDialog({
               onChange={(event) => setName(event.target.value)}
             />
           </div>
-          {!onCard && cards.length > 0 ? (
+          {!income && needsDay && cards.length > 0 ? (
             <div className="grid gap-2">
               <Label>Pago com</Label>
               <PaySelect cards={cards} value={cardId} onChange={setCardId} />
             </div>
           ) : null}
+          {!income ? (
+            <div className="grid gap-2">
+              <Label>Parcelas</Label>
+              <div className="flex flex-wrap gap-2">
+                {PARCEL_CHOICES.map((count) => (
+                  <button
+                    key={count}
+                    type="button"
+                    onClick={() => setInstallments(count)}
+                    className={cn(
+                      "h-9 rounded-full border px-3 text-sm font-medium",
+                      installments === count
+                        ? "border-forest bg-forest text-white"
+                        : "border-line bg-surface text-ink",
+                    )}
+                  >
+                    {count}x
+                  </button>
+                ))}
+              </div>
+              {installments > 1 && parsed ? (
+                <p className="text-sm text-mist">
+                  {installments}x de {formatMoney(installmentShare(parsed, installments, 0))}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {onCard ? (
             <p className="text-sm text-mist">
-              Entra na fatura do {cards.find((card) => card.id === cardId)?.name}, dia{" "}
-              {cards.find((card) => card.id === cardId)?.dueDay}.
+              {installments > 1
+                ? `O parcelamento entra nas faturas do ${cards.find((card) => card.id === cardId)?.name}.`
+                : `Entra na fatura do ${cards.find((card) => card.id === cardId)?.name}, dia ${cards.find((card) => card.id === cardId)?.dueDay}.`}
             </p>
           ) : null}
           {error ? (

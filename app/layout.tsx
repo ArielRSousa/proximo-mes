@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Próximo Mês — Controle de gastos",
   description:
-    "Quanto sobra depois do que já está combinado. Rendas, gastos fixos e reserva do mês.",
+    "Quanto sobra depois do que já está combinado. Rendas, gastos e reserva do mês.",
   applicationName: "Próximo Mês",
   appleWebApp: {
     capable: true,

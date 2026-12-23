@@ -152,7 +152,7 @@ export function LoginPanel({ failure }: { failure: Failure | null }) {
           <ul className="mt-10 space-y-5 text-white/85">
             <li className="flex gap-3">
               <TrendingUp className="mt-0.5 size-5 shrink-0 text-white/60" aria-hidden />
-              Rendas, gastos fixos e reserva de cada mês, com o saldo dia a dia.
+              Rendas, gastos e reserva de cada mês, com o saldo dia a dia.
             </li>
             <li className="flex gap-3">
               <CreditCard className="mt-0.5 size-5 shrink-0 text-white/60" aria-hidden />

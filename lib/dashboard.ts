@@ -197,7 +197,7 @@ export function buildDashboard(
         ).filter((bucket) => bucket.amount > 0)
       : (
           [
-            { id: "fixed", label: "Gastos fixos", amount: totals.fixed, kind: "fixed" as const },
+            { id: "fixed", label: "Gastos", amount: totals.fixed, kind: "fixed" as const },
             {
               id: "cards",
               label: filter.kind === "mine" ? "Meus no cartão" : "Faturas do cartão",
@@ -244,7 +244,11 @@ export function buildDashboard(
         id: `expense-${entry.id}`,
         day: entry.day,
         title: entry.name,
-        detail: entry.cardId ? `Fixo · ${cardName(ledger, entry.cardId)}` : "Gasto fixo",
+        detail: entry.cardId
+          ? `Gasto · ${cardName(ledger, entry.cardId)}`
+          : (entry.installments ?? 1) > 1
+            ? `Parcela ${entry.installment} de ${entry.installments}`
+            : "Gasto",
         amount: entry.amount,
         kind: "fixed",
         person: "",

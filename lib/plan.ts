@@ -15,6 +15,9 @@ export type Entry = {
   amount: number;
   day: number;
   cardId?: string;
+  seriesId?: string;
+  installment?: number;
+  installments?: number;
 };
 
 export type MonthPlan = {
@@ -119,7 +122,7 @@ export function seedLedger(): Ledger {
           { id: "seed-income-nova", name: "Nova renda", amount: 200, day: 5 },
         ],
         expenses: [
-          { id: "seed-expense-fixo", name: "Compromisso fixo", amount: 322, day: 10 },
+          { id: "seed-expense-fixo", name: "Compromisso", amount: 322, day: 10 },
         ],
         reserve: 100,
       },
@@ -138,9 +141,17 @@ export function clonePlan(plan: MonthPlan): MonthPlan {
   const copy = (entry: Entry): Entry => ({ ...entry, id: crypto.randomUUID() });
   return {
     incomes: plan.incomes.map(copy),
-    expenses: plan.expenses.map(copy),
+    expenses: plan.expenses.filter((entry) => (entry.installments ?? 1) <= 1).map(copy),
     reserve: plan.reserve,
   };
+}
+
+export function installmentShare(total: number, count: number, index: number): number {
+  const cents = Math.round(total * 100);
+  const parts = Math.max(1, Math.round(count));
+  const each = Math.floor(cents / parts);
+  const share = index === parts - 1 ? cents - each * (parts - 1) : each;
+  return share / 100;
 }
 
 export function summarize(plan: MonthPlan, bills: Bill[] = []): Summary {
@@ -215,7 +226,10 @@ function isEntry(value: unknown): value is Entry {
     Number.isFinite(entry.amount) &&
     typeof entry.day === "number" &&
     Number.isFinite(entry.day) &&
-    (entry.cardId === undefined || typeof entry.cardId === "string")
+    (entry.cardId === undefined || typeof entry.cardId === "string") &&
+    (entry.seriesId === undefined || typeof entry.seriesId === "string") &&
+    (entry.installment === undefined || (typeof entry.installment === "number" && Number.isFinite(entry.installment))) &&
+    (entry.installments === undefined || (typeof entry.installments === "number" && Number.isFinite(entry.installments)))
   );
 }
 
