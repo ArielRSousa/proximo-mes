@@ -581,10 +581,14 @@ function PurchaseList({
     { id: "lent", label: "Emprestados" },
     ...cards.map((card) => ({ id: card.id, label: card.name })),
   ];
+  const total = round2(shown.reduce((sum, purchase) => sum + purchase.amount, 0));
 
   return (
     <section className="rounded-[28px] border border-line bg-surface p-4 shadow-sm sm:p-5">
-      <h2 className="text-lg font-semibold tracking-tight">Lançamentos</h2>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-semibold tracking-tight">Lançamentos</h2>
+        <p className="text-lg font-semibold tabular-nums">{formatMoney(total)}</p>
+      </div>
       <div className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1">
         {chips.map((chip) => (
           <button
