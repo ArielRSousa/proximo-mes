@@ -376,7 +376,7 @@ export function Planner({
               onReserve={(reserve) => commit({ ...plan, reserve })}
             />
 
-            <div className="grid items-start gap-4 lg:grid-cols-2">
+            <div className="grid items-stretch gap-4 lg:grid-cols-2">
               <EntryList
                 title="O que entra"
                 total={summary.income}
@@ -802,7 +802,7 @@ function EntryList({
   onDelete: (id: string) => void;
 }) {
   return (
-    <section className="rounded-[24px] border border-line bg-surface">
+    <section className="flex h-full flex-col rounded-[24px] border border-line bg-surface">
       <div className="flex items-center justify-between gap-3 border-b border-line px-3 py-3 sm:px-4">
         <div className="min-w-0">
           <h2 className="text-base font-semibold tracking-tight">{title}</h2>
