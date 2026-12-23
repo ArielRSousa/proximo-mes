@@ -6,8 +6,6 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
-  CreditCard,
-  LayoutDashboard,
   LogOut,
   Mail,
   Plus,
@@ -27,12 +25,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CardsView } from "@/components/cards";
-import { DashboardView } from "@/components/dashboard";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CARD_COLORS, billsDueIn, debts, type Card, type SimpleDate } from "@/lib/cards";
+import { CARD_COLORS, billsDueIn, debts, knownPeople, nextBill, type Card, type SimpleDate } from "@/lib/cards";
 import { formatEditable, formatMoney, parseMoney } from "@/lib/money";
 import {
   MONTHS,
@@ -93,7 +89,8 @@ export function Planner({
     year: initialToday.year,
     month: initialToday.month,
   });
-  const [tab, setTab] = useState<"month" | "cards" | "dashboard">("month");
+  const [personFilter, setPersonFilter] = useState("all");
+  const [launchOpen, setLaunchOpen] = useState(false);
 
   function goToToday() {
     const now = todayInSaoPaulo(new Date());
@@ -109,6 +106,12 @@ export function Planner({
   const summary = summarize(plan, bills);
   const flow = movement(plan, cursor.year, cursor.month, bills);
   const owed = debts(ledger.purchases);
+  const openCards = ledger.cards.map((card) => {
+    const bill = nextBill(card, ledger.purchases, ledger.months, today);
+    return { card, bill };
+  });
+  const cardDebt = openCards.reduce((sum, item) => sum + item.bill.total, 0);
+  const people = knownPeople(ledger.purchases, ledger.payables ?? []);
   const maxDay = daysInMonth(cursor.year, cursor.month);
   const previous = shiftMonth(cursor.year, cursor.month, -1);
   const previousPlan = ledger.months[monthKey(previous.year, previous.month)];
@@ -160,10 +163,10 @@ export function Planner({
             </div>
             <div>
               <p className="text-base font-semibold leading-tight tracking-tight sm:text-lg">Próximo Mês</p>
-              <p className="text-xs text-mist sm:text-sm">Seu dinheiro, sem surpresa</p>
+              <p className="text-xs text-mist sm:text-sm">Tudo do mês numa tela só</p>
             </div>
           </div>
-          <div className={cn("flex items-center gap-2", tab === "cards" && "hidden")}>
+          <div className="flex items-center gap-2">
             <MonthSwitcher
               cursor={cursor}
               today={today}
@@ -228,46 +231,21 @@ export function Planner({
           </div>
         ) : null}
 
-        <Tabs
-          value={tab}
-          onValueChange={(value) => setTab(value as "month" | "cards" | "dashboard")}
-          className="gap-6"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList className="h-12 w-full rounded-full border border-line bg-surface p-1 sm:w-fit">
-            <TabsTrigger
-              value="month"
-              className="h-full flex-1 rounded-full px-3 text-sm data-active:bg-forest data-active:text-white sm:flex-none sm:px-5 sm:text-[15px]"
-            >
-              <Calendar className="hidden size-4 sm:block" aria-hidden />
-              Mês
-            </TabsTrigger>
-            <TabsTrigger
-              value="dashboard"
-              className="h-full flex-1 rounded-full px-3 text-sm data-active:bg-forest data-active:text-white sm:flex-none sm:px-5 sm:text-[15px]"
-            >
-              <LayoutDashboard className="hidden size-4 sm:block" aria-hidden />
-              Gastos
-            </TabsTrigger>
-            <TabsTrigger
-              value="cards"
-              className="h-full flex-1 rounded-full px-3 text-sm data-active:bg-forest data-active:text-white sm:flex-none sm:px-5 sm:text-[15px]"
-            >
-              <CreditCard className="hidden size-4 sm:block" aria-hidden />
-              Cartões
-            </TabsTrigger>
-          </TabsList>
+        <div className="flex justify-end">
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <AccountMenu email={email} status={status} />
           </div>
-          </div>
+        </div>
 
-          <TabsContent value="month" className="flex flex-col gap-4 pb-24 text-base sm:gap-5 sm:pb-6">
+        <div className="flex flex-col gap-4 pb-24 text-base sm:gap-5 sm:pb-6">
             <MonthHero
               summary={summary}
               expenseCount={plan.expenses.length}
-              billCount={bills.length}
+              cardDebt={cardDebt}
+              cardLines={openCards
+                .filter((item) => item.bill.total > 0)
+                .map((item) => `${item.card.name} ${formatMoney(item.bill.total)}, vence dia ${item.bill.due.day}`)}
               owed={owed.reduce((sum, debt) => sum + debt.total, 0)}
               iOweTotal={ledger.payables
                 .filter((item) => !item.settled)
@@ -275,50 +253,88 @@ export function Planner({
               onReserve={(reserve) => commit({ ...plan, reserve })}
             />
 
-            <div className="grid items-start gap-4 lg:grid-cols-2">
-              <EntryList
-                title="Rendas"
-                total={summary.income}
-                empty="Nada entra ainda. Toca em + Renda."
-                dayLabel="Dia"
-                entries={plan.incomes}
-                maxDay={maxDay}
-                onAdd={() => setDialog("income")}
-                addLabel="+ Renda"
-                onChange={(id, patch) => updateEntry("incomes", id, patch)}
-                onDelete={(id) => removeEntry("incomes", id)}
-              />
-              <EntryList
-                title="Gastos fixos"
-                total={summary.fixed}
-                empty="Nenhum gasto fixo. Toca em + Gasto."
-                dayLabel="Dia"
-                entries={plan.expenses}
-                cards={ledger.cards}
-                maxDay={maxDay}
-                onAdd={() => setDialog("expense")}
-                addLabel="+ Gasto"
-                onChange={(id, patch) => updateEntry("expenses", id, patch)}
-                onDelete={(id) => removeEntry("expenses", id)}
-              />
+            <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Filtrar por pessoa">
+              {[["all", "Tudo"], ["mine", "Meus"], ...people.map((person) => [person, person])].map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setPersonFilter(key)}
+                  className={cn(
+                    "shrink-0 rounded-full px-3.5 py-2 text-sm font-medium",
+                    personFilter === key ? "bg-forest text-white" : "border border-line bg-surface text-ink",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
-            <Timeline flow={flow} />
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+              <div className="flex flex-col gap-4">
+                <EntryList
+                  title="O que sai"
+                  total={summary.fixed}
+                  empty="Nenhum gasto fixo. Toca em + Gasto."
+                  dayLabel="Dia"
+                  entries={
+                    personFilter === "all" || personFilter === "mine"
+                      ? plan.expenses
+                      : plan.expenses.filter(() => false)
+                  }
+                  cards={ledger.cards}
+                  maxDay={maxDay}
+                  onAdd={() => setDialog("expense")}
+                  addLabel="+ Gasto"
+                  onChange={(id, patch) => updateEntry("expenses", id, patch)}
+                  onDelete={(id) => removeEntry("expenses", id)}
+                />
+                {bills.length > 0 && (personFilter === "all" || personFilter === "mine") ? (
+                  <section className="rounded-[24px] border border-line bg-surface p-4">
+                    <h2 className="text-lg font-semibold tracking-tight">Faturas deste mês</h2>
+                    <ul className="mt-3 flex flex-col gap-2">
+                      {bills.map((bill) => (
+                        <li key={bill.key} className="flex items-center justify-between gap-3 rounded-2xl bg-soft px-3 py-3">
+                          <div>
+                            <p className="font-medium">Fatura {bill.card.name}</p>
+                            <p className="text-sm text-mist">Vence dia {bill.due.day}</p>
+                          </div>
+                          <p className="font-semibold tabular-nums">{formatMoney(bill.total)}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
+                <EntryList
+                  title="O que entra"
+                  total={summary.income}
+                  empty="Nada entra ainda. Toca em + Renda."
+                  dayLabel="Dia"
+                  entries={personFilter === "all" || personFilter === "mine" ? plan.incomes : []}
+                  maxDay={maxDay}
+                  onAdd={() => setDialog("income")}
+                  addLabel="+ Renda"
+                  onChange={(id, patch) => updateEntry("incomes", id, patch)}
+                  onDelete={(id) => removeEntry("incomes", id)}
+                />
+                <Timeline flow={flow} />
+              </div>
+              <CardsView
+                ledger={ledger}
+                today={today}
+                onUpdate={updateLedger}
+                embedded
+                personFilter={personFilter}
+                launchOpen={launchOpen}
+                onLaunchOpenChange={setLaunchOpen}
+              />
+            </div>
 
             <QuickAddBar
               onIncome={() => setDialog("income")}
               onExpense={() => setDialog("expense")}
+              onCard={() => setLaunchOpen(true)}
             />
-          </TabsContent>
-
-          <TabsContent value="dashboard" className="text-base">
-            <DashboardView ledger={ledger} year={cursor.year} month={cursor.month} today={today} />
-          </TabsContent>
-
-          <TabsContent value="cards" className="text-base">
-            <CardsView ledger={ledger} today={today} onUpdate={updateLedger} />
-          </TabsContent>
-        </Tabs>
+        </div>
 
         <p className="pb-4 text-sm text-mist">
           Os números ficam salvos na sua conta. Abre igual no celular e no computador.
@@ -522,14 +538,16 @@ function MonthSwitcher({
 function MonthHero({
   summary,
   expenseCount,
-  billCount,
+  cardDebt,
+  cardLines,
   owed,
   iOweTotal,
   onReserve,
 }: {
   summary: Summary;
   expenseCount: number;
-  billCount: number;
+  cardDebt: number;
+  cardLines: string[];
   owed: number;
   iOweTotal: number;
   onReserve: (reserve: number) => void;
@@ -557,9 +575,9 @@ function MonthHero({
       <div className="mt-4 grid grid-cols-3 gap-2">
         <HeroChip label="Fixos" value={formatMoney(summary.fixed)} hint={commitmentLabel(expenseCount)} />
         <HeroChip
-          label="Cartões"
-          value={formatMoney(summary.cards)}
-          hint={billCount === 0 ? "Sem fatura" : `${billCount} fatura${billCount > 1 ? "s" : ""}`}
+          label="Devendo nos cartões"
+          value={formatMoney(cardDebt)}
+          hint={cardLines.length === 0 ? "Nada em aberto" : `${cardLines.length} cartão${cardLines.length > 1 ? "s" : ""}`}
         />
         <div className="rounded-2xl bg-white/10 px-2.5 py-2">
           <p className="text-[11px] text-white/70">Reserva</p>
@@ -572,8 +590,13 @@ function MonthHero({
           />
         </div>
       </div>
+      <p className="mt-3 text-sm text-white/85">
+        {cardLines.length > 0
+          ? `Você deve ${formatMoney(cardDebt)}: ${cardLines.join(" · ")}`
+          : "Nenhum cartão com fatura em aberto."}
+      </p>
       {owed > 0 || iOweTotal > 0 ? (
-        <p className="mt-3 text-sm text-white/75">
+        <p className="mt-1 text-sm text-white/75">
           {owed > 0 ? `Te devem ${formatMoney(owed)}` : null}
           {owed > 0 && iOweTotal > 0 ? " · " : null}
           {iOweTotal > 0 ? `Você deve ${formatMoney(iOweTotal)}` : null}
@@ -593,10 +616,18 @@ function HeroChip({ label, value, hint }: { label: string; value: string; hint: 
   );
 }
 
-function QuickAddBar({ onIncome, onExpense }: { onIncome: () => void; onExpense: () => void }) {
+function QuickAddBar({
+  onIncome,
+  onExpense,
+  onCard,
+}: {
+  onIncome: () => void;
+  onExpense: () => void;
+  onCard: () => void;
+}) {
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:hidden">
-      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-2">
+      <div className="mx-auto grid max-w-6xl grid-cols-3 gap-2">
         <Button type="button" className="h-12 rounded-2xl text-base" onClick={onIncome}>
           <Plus aria-hidden />
           Renda
@@ -609,6 +640,15 @@ function QuickAddBar({ onIncome, onExpense }: { onIncome: () => void; onExpense:
         >
           <Plus aria-hidden />
           Gasto
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-12 rounded-2xl border-line bg-surface text-base"
+          onClick={onCard}
+        >
+          <Plus aria-hidden />
+          Cartão
         </Button>
       </div>
     </div>
@@ -754,23 +794,13 @@ function PaySelect({
 }
 
 function Timeline({ flow }: { flow: Movement }) {
-  const [open, setOpen] = useState(false);
   if (flow.beats.length === 0) return null;
   return (
     <section className="rounded-[24px] border border-line bg-surface">
-      <button
-        type="button"
-        className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left sm:px-4"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-      >
-        <div>
-          <h2 className="text-base font-semibold tracking-tight">Linha do mês</h2>
-          <p className="text-sm text-mist">{flow.beats.length} movimentos em ordem</p>
-        </div>
-        <span className="text-sm font-medium text-forest">{open ? "Fechar" : "Ver"}</span>
-      </button>
-      {open ? (
+      <div className="px-3 py-3 sm:px-4">
+        <h2 className="text-base font-semibold tracking-tight">Linha do mês</h2>
+        <p className="text-sm text-mist">Se o dinheiro entra antes do compromisso vencer.</p>
+      </div>
         <ul className="divide-y divide-line border-t border-line">
           {flow.beats.map((beat) => (
             <li
@@ -796,7 +826,6 @@ function Timeline({ flow }: { flow: Movement }) {
             </li>
           ))}
         </ul>
-      ) : null}
     </section>
   );
 }

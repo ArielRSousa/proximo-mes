@@ -55,17 +55,46 @@ export function CardsView({
   ledger,
   today,
   onUpdate,
+  embedded = false,
+  personFilter = "all",
+  launchOpen = false,
+  onLaunchOpenChange,
 }: {
   ledger: Ledger;
   today: SimpleDate;
   onUpdate: Update;
+  embedded?: boolean;
+  personFilter?: string;
+  launchOpen?: boolean;
+  onLaunchOpenChange?: (open: boolean) => void;
 }) {
   const { cards, purchases, payables } = ledger;
   const [editing, setEditing] = useState<Card | "new" | null>(null);
   const [launch, setLaunch] = useState<{ cardId?: string } | null>(null);
+  const [launchSeen, setLaunchSeen] = useState(launchOpen);
+  if (launchOpen !== launchSeen) {
+    setLaunchSeen(launchOpen);
+    if (launchOpen) setLaunch((current) => current ?? {});
+  }
   const [owing, setOwing] = useState(false);
-  const owed = debts(purchases);
-  const owingGroups = iOwe(payables);
+  const visiblePurchases =
+    personFilter === "all"
+      ? purchases
+      : personFilter === "mine"
+        ? purchases.filter((purchase) => !purchase.person)
+        : purchases.filter(
+            (purchase) => purchase.person.toLocaleLowerCase("pt-BR") === personFilter.toLocaleLowerCase("pt-BR"),
+          );
+  const owed = debts(visiblePurchases).filter((debt) =>
+    personFilter === "all" || personFilter === "mine"
+      ? personFilter === "all"
+      : debt.person.toLocaleLowerCase("pt-BR") === personFilter.toLocaleLowerCase("pt-BR"),
+  );
+  const owingGroups = iOwe(payables).filter((group) =>
+    personFilter === "all" || personFilter === "mine"
+      ? personFilter === "all"
+      : group.person.toLocaleLowerCase("pt-BR") === personFilter.toLocaleLowerCase("pt-BR"),
+  );
   const people = knownPeople(purchases, payables);
 
   function setPurchases(change: (list: Purchase[]) => Purchase[]) {
@@ -93,13 +122,24 @@ export function CardsView({
   }
 
   return (
-    <div className="flex flex-col gap-6 pb-16 sm:pb-0">
+    <div className={cn("flex flex-col gap-4", embedded ? "pb-0" : "gap-6 pb-16 sm:pb-0")}>
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[13px] font-semibold tracking-[0.16em] text-leaf">CARTÕES</p>
-          <h1 className="mt-3 max-w-[18em] text-[2.35rem] font-semibold leading-[1.12] tracking-[-0.03em] sm:text-[3.15rem]">
-            Cartões, quem te deve e quem você deve.
-          </h1>
+          {embedded ? (
+            <>
+              <h2 className="text-lg font-semibold tracking-tight">Cartões</h2>
+              <p className="mt-1 text-sm text-mist">
+                Cada cartão mostra quanto você ainda deve, o vencimento e as compras da fatura.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-[13px] font-semibold tracking-[0.16em] text-leaf">CARTÕES</p>
+              <h1 className="mt-3 max-w-[18em] text-[2.35rem] font-semibold leading-[1.12] tracking-[-0.03em] sm:text-[3.15rem]">
+                Cartões, quem te deve e quem você deve.
+              </h1>
+            </>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -145,7 +185,7 @@ export function CardsView({
           </Button>
         </section>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className={cn("grid gap-4", embedded ? "grid-cols-1" : "md:grid-cols-2 xl:grid-cols-3")}>
           {cards.map((card) => (
             <CardTile
               key={card.id}
@@ -292,13 +332,13 @@ export function CardsView({
       {cards.length > 0 ? (
         <PurchaseList
           cards={cards}
-          purchases={purchases}
+          purchases={visiblePurchases}
           onDelete={(id) => setPurchases((list) => list.filter((purchase) => purchase.id !== id))}
           onSettle={(id, settled) => settle([id], settled)}
         />
       ) : null}
 
-      {cards.length > 0 ? (
+      {cards.length > 0 && !embedded ? (
         <Button
           type="button"
           aria-label="Lançar gasto"
@@ -364,7 +404,10 @@ export function CardsView({
           people={people}
           today={today}
           initialCardId={launch.cardId ?? cards[0]?.id}
-          onClose={() => setLaunch(null)}
+          onClose={() => {
+            setLaunch(null);
+            onLaunchOpenChange?.(false);
+          }}
           onLaunch={(purchase) => setPurchases((list) => [...list, purchase])}
         />
       ) : null}
@@ -421,14 +464,12 @@ function CardTile({
 
       <div className="flex flex-1 flex-col gap-4 p-5">
         <div>
-          <p className="text-sm text-mist">Disponível</p>
-          <p
-            className={cn(
-              "mt-1 text-[2rem] leading-none font-semibold tracking-tight tabular-nums",
-              available < 0 && "text-clay",
-            )}
-          >
-            {formatMoney(available)}
+          <p className="text-sm text-mist">Você deve neste cartão</p>
+          <p className="mt-1 text-[2rem] leading-none font-semibold tracking-tight tabular-nums">
+            {formatMoney(used)}
+          </p>
+          <p className="mt-1 text-sm text-mist">
+            Disponível {formatMoney(available)}
           </p>
           <div
             className="mt-3 h-2 overflow-hidden rounded-full bg-line"
@@ -449,7 +490,7 @@ function CardTile({
         <div className={cn("rounded-2xl p-4", urgent ? "bg-warn" : "bg-soft")}>
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-sm text-mist">Fatura de {MONTHS[bill.month - 1]}</p>
+              <p className="text-sm text-mist">Próxima fatura de {MONTHS[bill.month - 1]}</p>
               <p className="mt-1 text-xl font-semibold tabular-nums">{formatMoney(bill.total)}</p>
             </div>
             <p
