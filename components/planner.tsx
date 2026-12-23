@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CreditCard,
+  LayoutDashboard,
   LogOut,
   Mail,
   Plus,
@@ -27,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CardsView } from "@/components/cards";
+import { DashboardView } from "@/components/dashboard";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CARD_COLORS, billsDueIn, debts, knownPeople, nextBill, type Card, type SimpleDate } from "@/lib/cards";
@@ -90,7 +92,7 @@ export function Planner({
     year: initialToday.year,
     month: initialToday.month,
   });
-  const [menu, setMenu] = useState<"month" | "cards">("month");
+  const [menu, setMenu] = useState<"month" | "cards" | "panel">("month");
   const [personFilter, setPersonFilter] = useState("all");
 
   function goToToday() {
@@ -238,7 +240,7 @@ export function Planner({
               type="button"
               onClick={() => setMenu("month")}
               className={cn(
-                "flex h-full flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm sm:flex-none sm:px-5",
+                "flex h-full flex-1 items-center justify-center gap-2 rounded-full px-3 text-sm sm:flex-none sm:px-5",
                 menu === "month" ? "bg-forest text-white" : "text-ink",
               )}
             >
@@ -247,9 +249,20 @@ export function Planner({
             </button>
             <button
               type="button"
+              onClick={() => setMenu("panel")}
+              className={cn(
+                "flex h-full flex-1 items-center justify-center gap-2 rounded-full px-3 text-sm sm:flex-none sm:px-5",
+                menu === "panel" ? "bg-forest text-white" : "text-ink",
+              )}
+            >
+              <LayoutDashboard className="size-4" aria-hidden />
+              Painel
+            </button>
+            <button
+              type="button"
               onClick={() => setMenu("cards")}
               className={cn(
-                "flex h-full flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm sm:flex-none sm:px-5",
+                "flex h-full flex-1 items-center justify-center gap-2 rounded-full px-3 text-sm sm:flex-none sm:px-5",
                 menu === "cards" ? "bg-forest text-white" : "text-ink",
               )}
             >
@@ -338,6 +351,8 @@ export function Planner({
               onExpense={() => setDialog("expense")}
             />
           </div>
+        ) : menu === "panel" ? (
+          <DashboardView ledger={ledger} year={cursor.year} month={cursor.month} today={today} />
         ) : (
           <div className="flex flex-col gap-4 pb-8 text-base">
             <div>

@@ -1,6 +1,9 @@
 import {
   billsDueIn,
+  debts,
+  iOwe,
   knownPeople,
+  usedLimit,
   type Payable,
   type Purchase,
   type SimpleDate,
@@ -9,11 +12,13 @@ import { round2 } from "@/lib/money";
 import {
   MONTHS,
   emptyPlan,
+  hasContent,
   monthKey,
   monthPhrase,
   shiftMonth,
   summarize,
   type Ledger,
+  type MonthPlan,
 } from "@/lib/plan";
 
 export type SpendBucket = {
@@ -207,7 +212,7 @@ export function buildDashboard(
         ).filter((bucket) => bucket.amount > 0);
 
   const history: MonthBar[] = [];
-  for (let offset = 5; offset >= 0; offset -= 1) {
+  for (let offset = 11; offset >= 0; offset -= 1) {
     const point = shiftMonth(year, month, -offset);
     const pointTotals = monthSpend(ledger, point.year, point.month, today, filter);
     history.push({
@@ -310,5 +315,155 @@ export function buildDashboard(
     history,
     activities,
     people,
+  };
+}
+
+export type PersonYear = {
+  name: string;
+  lent: number;
+  open: number;
+  paid: number;
+};
+
+export type OutlookMonth = {
+  key: string;
+  year: number;
+  month: number;
+  label: string;
+  phrase: string;
+  income: number;
+  committed: number;
+  cards: number;
+  free: number;
+  carried: boolean;
+};
+
+export type BiSnapshot = {
+  spentMonth: number;
+  incomeMonth: number;
+  freeMonth: number;
+  cardDebt: number;
+  theyOwe: number;
+  youOwe: number;
+  lentYear: number;
+  openLent: number;
+  history: MonthBar[];
+  outlook: OutlookMonth[];
+  freer: { phrase: string; free: number; gain: number } | null;
+  people: PersonYear[];
+  openPeople: { name: string; amount: number }[];
+  owePeople: { name: string; amount: number }[];
+  cardDebts: { name: string; amount: number }[];
+};
+
+function planOnOrBefore(ledger: Ledger, year: number, month: number): { plan: MonthPlan; carried: boolean } {
+  const exact = ledger.months[monthKey(year, month)];
+  if (exact && hasContent(exact)) return { plan: exact, carried: false };
+  for (let back = 1; back <= 18; back += 1) {
+    const point = shiftMonth(year, month, -back);
+    const plan = ledger.months[monthKey(point.year, point.month)];
+    if (plan && hasContent(plan)) return { plan, carried: true };
+  }
+  return { plan: exact ?? emptyPlan(), carried: false };
+}
+
+function inLastYear(date: string, today: SimpleDate): boolean {
+  const start = shiftMonth(today.year, today.month, -11);
+  const startKey = `${start.year}-${String(start.month).padStart(2, "0")}-01`;
+  const endKey = `${today.year}-${String(today.month).padStart(2, "0")}-31`;
+  return date >= startKey && date <= endKey;
+}
+
+export function buildBi(ledger: Ledger, year: number, month: number, today: SimpleDate): BiSnapshot {
+  const monthSnap = buildDashboard(ledger, year, month, today, { kind: "all" });
+  const cardDebts = ledger.cards
+    .map((card) => ({
+      name: card.name,
+      amount: usedLimit(card, ledger.purchases, ledger.months, today),
+    }))
+    .filter((card) => card.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+  const cardDebt = round2(cardDebts.reduce((sum, card) => sum + card.amount, 0));
+  const openPeople = debts(ledger.purchases).map((debt) => ({ name: debt.person, amount: debt.total }));
+  const theyOwe = round2(openPeople.reduce((sum, person) => sum + person.amount, 0));
+  const owePeople = iOwe(ledger.payables ?? []).map((group) => ({ name: group.person, amount: group.total }));
+  const youOwe = round2(owePeople.reduce((sum, person) => sum + person.amount, 0));
+
+  const yearPurchases = ledger.purchases.filter(
+    (purchase) => purchase.person.trim() !== "" && inLastYear(purchase.date, today),
+  );
+  const byPerson = new Map<string, PersonYear>();
+  for (const purchase of yearPurchases) {
+    const key = purchase.person.trim().toLocaleLowerCase("pt-BR");
+    const current = byPerson.get(key) ?? { name: purchase.person.trim(), lent: 0, open: 0, paid: 0 };
+    current.lent = round2(current.lent + purchase.amount);
+    if (purchase.settled) current.paid = round2(current.paid + purchase.amount);
+    else current.open = round2(current.open + purchase.amount);
+    byPerson.set(key, current);
+  }
+  const people = [...byPerson.values()].sort((a, b) => b.lent - a.lent);
+  const lentYear = round2(people.reduce((sum, person) => sum + person.lent, 0));
+  const openLent = round2(people.reduce((sum, person) => sum + person.open, 0));
+
+  const outlook: OutlookMonth[] = [];
+  for (let ahead = 0; ahead < 6; ahead += 1) {
+    const point = ahead === 0 ? { year, month } : shiftMonth(year, month, ahead);
+    const exact = ledger.months[monthKey(point.year, point.month)] ?? emptyPlan();
+    const { plan, carried } =
+      ahead === 0 ? { plan: exact, carried: false } : planOnOrBefore(ledger, point.year, point.month);
+    const income = round2(plan.incomes.reduce((sum, entry) => sum + entry.amount, 0));
+    const fixed = round2(plan.expenses.reduce((sum, entry) => sum + entry.amount, 0));
+    const reserve = round2(Math.max(0, plan.reserve));
+    const cards = round2(
+      billsDueIn(ledger.cards, ledger.purchases, ledger.months, point.year, point.month, today).reduce(
+        (sum, bill) => sum + bill.total - bill.fixedTotal,
+        0,
+      ),
+    );
+    const owe = round2(
+      (ledger.payables ?? [])
+        .filter((payable) => !payable.settled && inMonth(payable.date, point.year, point.month))
+        .reduce((sum, payable) => sum + payable.amount, 0),
+    );
+    const committed = round2(fixed + cards + reserve + owe);
+    outlook.push({
+      key: monthKey(point.year, point.month),
+      year: point.year,
+      month: point.month,
+      label: MONTHS[point.month - 1].slice(0, 3),
+      phrase: monthPhrase(point.year, point.month),
+      income,
+      committed,
+      cards,
+      free: round2(income - committed),
+      carried,
+    });
+  }
+
+  const currentFree = outlook[0]?.free ?? monthSnap.free;
+  const later = outlook.slice(1);
+  const better = later
+    .filter((item) => item.free > currentFree)
+    .sort((a, b) => b.free - a.free)[0];
+  const freer = better
+    ? { phrase: better.phrase, free: better.free, gain: round2(better.free - currentFree) }
+    : null;
+
+  return {
+    spentMonth: monthSnap.spent,
+    incomeMonth: monthSnap.income,
+    freeMonth: monthSnap.free,
+    cardDebt,
+    theyOwe,
+    youOwe,
+    lentYear,
+    openLent,
+    history: monthSnap.history,
+    outlook,
+    freer,
+    people,
+    openPeople,
+    owePeople,
+    cardDebts,
   };
 }
