@@ -13,7 +13,7 @@ A aba **Cartões** guarda cada cartão com limite, dia de fechamento e dia de ve
 - **Quem te deve** soma o que cada pessoa usou do seu limite até você marcar que ela pagou.
 - **Quem você deve** anota dívidas suas com outras pessoas (empréstimo, boleto de amigo). Marca “Já paguei” quando quitar.
 - Um gasto pode ser pago com um cartão (campo "Pago com"). Aí ele deixa de sair no próprio dia e entra na fatura desse cartão que vence no mesmo mês. Ele só ocupa limite na próxima fatura em aberto; os meses seguintes ainda são plano. Se o gasto no cartão for parcelado, ele vira um lançamento do cartão e cada parcela cai na fatura correspondente.
-- A fatura que vence num mês entra no menu **Mês**, no dia do vencimento, e sai do que sobra para o próximo mês.
+- A fatura que vence num mês entra no menu **Mês**, no dia do vencimento, e sai do que sobra para o próximo mês. No mês atual, a fatura que já está aberta e vence no começo do mês seguinte também entra no que sobra. As compras do mês aparecem em **Gastos no cartão**.
 
 ## Menus
 

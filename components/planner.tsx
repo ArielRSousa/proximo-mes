@@ -32,7 +32,7 @@ import { DashboardView } from "@/components/dashboard";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CARD_COLORS, billsDueIn, dateKey, debts, knownPeople, nextBill, type Card, type SimpleDate } from "@/lib/cards";
-import { formatEditable, formatMoney, parseMoney } from "@/lib/money";
+import { formatEditable, formatMoney, parseMoney, round2 } from "@/lib/money";
 import {
   MONTHS,
   clonePlan,
@@ -107,15 +107,30 @@ export function Planner({
 
   const key = monthKey(cursor.year, cursor.month);
   const plan = ledger.months[key] ?? emptyPlan();
-  const bills = billsDueIn(ledger.cards, ledger.purchases, ledger.months, cursor.year, cursor.month, today);
-  const summary = summarize(plan, bills);
-  const flow = movement(plan, cursor.year, cursor.month, bills);
+  const monthBills = billsDueIn(ledger.cards, ledger.purchases, ledger.months, cursor.year, cursor.month, today);
   const owed = debts(ledger.purchases);
   const openCards = ledger.cards.map((card) => {
     const bill = nextBill(card, ledger.purchases, ledger.months, today);
     return { card, bill };
   });
+  const viewingCurrent = cursor.year === today.year && cursor.month === today.month;
+  const upcomingBills = viewingCurrent
+    ? openCards
+        .map((item) => item.bill)
+        .filter(
+          (bill) =>
+            bill.total > 0 &&
+            !monthBills.some((monthBill) => monthBill.card.id === bill.card.id && monthBill.key === bill.key),
+        )
+    : [];
+  const bills = [...monthBills, ...upcomingBills];
+  const summary = summarize(plan, bills);
+  const flow = movement(plan, cursor.year, cursor.month, monthBills);
   const cardDebt = openCards.reduce((sum, item) => sum + item.bill.total, 0);
+  const monthPurchases = ledger.purchases
+    .filter((purchase) => purchase.date.startsWith(key))
+    .sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
+  const monthPurchaseTotal = round2(monthPurchases.reduce((sum, purchase) => sum + purchase.amount, 0));
   const people = knownPeople(ledger.purchases, ledger.payables ?? []);
   const maxDay = daysInMonth(cursor.year, cursor.month);
   const previous = shiftMonth(cursor.year, cursor.month, -1);
@@ -404,6 +419,36 @@ export function Planner({
               />
             </div>
 
+            {monthPurchases.length > 0 ? (
+              <section className="rounded-[24px] border border-line bg-surface p-4">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="text-lg font-semibold tracking-tight">Gastos no cartão</h2>
+                  <p className="text-lg font-semibold tabular-nums">{formatMoney(monthPurchaseTotal)}</p>
+                </div>
+                <p className="mt-1 text-sm text-mist">
+                  Compras deste mês. Se o cartão fecha depois, a fatura vence no mês seguinte.
+                </p>
+                <ul className="mt-3 divide-y divide-line border-t border-line">
+                  {monthPurchases.map((purchase) => {
+                    const card = ledger.cards.find((item) => item.id === purchase.cardId);
+                    const date = purchase.date.slice(8);
+                    return (
+                      <li key={purchase.id} className="flex items-center justify-between gap-3 py-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium">{purchase.description}</p>
+                          <p className="text-sm text-mist">
+                            {Number(date)} {MONTHS[cursor.month - 1].slice(0, 3)} · {card?.name ?? "Cartão"}
+                            {purchase.person ? ` · ${purchase.person}` : ""}
+                          </p>
+                        </div>
+                        <p className="font-semibold tabular-nums">{formatMoney(purchase.amount)}</p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ) : null}
+
             <section className="rounded-[24px] border border-line bg-surface p-4">
               <h2 className="text-lg font-semibold tracking-tight">Faturas dos cartões</h2>
               <p className="mt-1 text-sm text-mist">
@@ -417,7 +462,9 @@ export function Planner({
                       <li key={item.card.id} className="flex items-center justify-between gap-3 rounded-2xl bg-soft px-3 py-3">
                         <div>
                           <p className="font-medium">{item.card.name}</p>
-                          <p className="text-sm text-mist">Vence dia {item.bill.due.day}</p>
+                          <p className="text-sm text-mist">
+                            Vence dia {item.bill.due.day} de {MONTHS[item.bill.due.month - 1]}
+                          </p>
                         </div>
                         <p className="font-semibold tabular-nums">{formatMoney(item.bill.total)}</p>
                       </li>
@@ -711,7 +758,11 @@ function MonthHero({
         </div>
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2">
-        <HeroChip label="Gastos" value={formatMoney(summary.fixed)} hint={commitmentLabel(expenseCount)} />
+        <HeroChip
+          label="Gastos"
+          value={formatMoney(summary.fixed + summary.cards)}
+          hint={summary.cards > 0 ? "Inclui a fatura do cartão" : commitmentLabel(expenseCount)}
+        />
         <HeroChip
           label="Devendo nos cartões"
           value={formatMoney(cardDebt)}
