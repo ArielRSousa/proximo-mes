@@ -13,11 +13,13 @@ A aba **Cartões** guarda cada cartão com limite, dia de fechamento e dia de ve
 - **Quem te deve** soma o que cada pessoa usou do seu limite até você marcar que ela pagou.
 - **Quem você deve** anota dívidas suas com outras pessoas (empréstimo, boleto de amigo). Marca “Já paguei” quando quitar.
 - Um gasto fixo pode ser pago com um cartão (campo "Pago com"). Aí ele deixa de sair no próprio dia e entra na fatura desse cartão que vence no mesmo mês. Ele só ocupa limite na próxima fatura em aberto; os meses seguintes ainda são plano.
-- A fatura que vence num mês entra na aba **Mês**, no dia do vencimento, e sai do que sobra para o próximo mês.
+- A fatura que vence num mês entra no menu **Mês**, no dia do vencimento, e sai do que sobra para o próximo mês.
 
-## Dashboard de gastos
+## Menus
 
-A aba **Gastos** mostra o total comprometido do mês (fixos + faturas + reserva), o que sobra, um gráfico dos últimos 6 meses e a lista de movimentos. Dá pra filtrar por **Tudo**, **Meus** (fixos, reserva e compras sem pessoa) ou por cada pessoa que já usou teu limite no cartão.
+**Mês** mostra o que entra, o que sai, a reserva, a linha do mês e as faturas em aberto de cada cartão.
+
+**Cartões** guarda os cartões, as compras e as pessoas: quem te deve e quem você deve. O filtro por pessoa fica só neste menu.
 
 ## Conta
 

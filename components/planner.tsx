@@ -6,6 +6,7 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  CreditCard,
   LogOut,
   Mail,
   Plus,
@@ -89,8 +90,8 @@ export function Planner({
     year: initialToday.year,
     month: initialToday.month,
   });
+  const [menu, setMenu] = useState<"month" | "cards">("month");
   const [personFilter, setPersonFilter] = useState("all");
-  const [launchOpen, setLaunchOpen] = useState(false);
 
   function goToToday() {
     const now = todayInSaoPaulo(new Date());
@@ -163,10 +164,10 @@ export function Planner({
             </div>
             <div>
               <p className="text-base font-semibold leading-tight tracking-tight sm:text-lg">Próximo Mês</p>
-              <p className="text-xs text-mist sm:text-sm">Tudo do mês numa tela só</p>
+              <p className="text-xs text-mist sm:text-sm">Seu dinheiro, sem surpresa</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className={cn("flex items-center gap-2", menu === "cards" && "hidden")}>
             <MonthSwitcher
               cursor={cursor}
               today={today}
@@ -231,14 +232,39 @@ export function Planner({
           </div>
         ) : null}
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex h-12 w-full rounded-full border border-line bg-surface p-1 sm:w-fit">
+            <button
+              type="button"
+              onClick={() => setMenu("month")}
+              className={cn(
+                "flex h-full flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm sm:flex-none sm:px-5",
+                menu === "month" ? "bg-forest text-white" : "text-ink",
+              )}
+            >
+              <Calendar className="size-4" aria-hidden />
+              Mês
+            </button>
+            <button
+              type="button"
+              onClick={() => setMenu("cards")}
+              className={cn(
+                "flex h-full flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm sm:flex-none sm:px-5",
+                menu === "cards" ? "bg-forest text-white" : "text-ink",
+              )}
+            >
+              <CreditCard className="size-4" aria-hidden />
+              Cartões
+            </button>
+          </div>
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <AccountMenu email={email} status={status} />
           </div>
         </div>
 
-        <div className="flex flex-col gap-4 pb-24 text-base sm:gap-5 sm:pb-6">
+        {menu === "month" ? (
+          <div className="flex flex-col gap-4 pb-24 text-base sm:gap-5 sm:pb-6">
             <MonthHero
               summary={summary}
               expenseCount={plan.expenses.length}
@@ -253,6 +279,73 @@ export function Planner({
               onReserve={(reserve) => commit({ ...plan, reserve })}
             />
 
+            <div className="grid items-start gap-4 lg:grid-cols-2">
+              <EntryList
+                title="O que entra"
+                total={summary.income}
+                empty="Nada entra ainda. Toca em + Renda."
+                dayLabel="Dia"
+                entries={plan.incomes}
+                maxDay={maxDay}
+                onAdd={() => setDialog("income")}
+                addLabel="+ Renda"
+                onChange={(id, patch) => updateEntry("incomes", id, patch)}
+                onDelete={(id) => removeEntry("incomes", id)}
+              />
+              <EntryList
+                title="O que sai"
+                total={summary.fixed}
+                empty="Nenhum gasto fixo. Toca em + Gasto."
+                dayLabel="Dia"
+                entries={plan.expenses}
+                cards={ledger.cards}
+                maxDay={maxDay}
+                onAdd={() => setDialog("expense")}
+                addLabel="+ Gasto"
+                onChange={(id, patch) => updateEntry("expenses", id, patch)}
+                onDelete={(id) => removeEntry("expenses", id)}
+              />
+            </div>
+
+            <section className="rounded-[24px] border border-line bg-surface p-4">
+              <h2 className="text-lg font-semibold tracking-tight">Faturas dos cartões</h2>
+              <p className="mt-1 text-sm text-mist">
+                O que ainda está em aberto. Compras e pessoas ficam no menu Cartões.
+              </p>
+              {openCards.some((item) => item.bill.total > 0) ? (
+                <ul className="mt-3 flex flex-col gap-2">
+                  {openCards
+                    .filter((item) => item.bill.total > 0)
+                    .map((item) => (
+                      <li key={item.card.id} className="flex items-center justify-between gap-3 rounded-2xl bg-soft px-3 py-3">
+                        <div>
+                          <p className="font-medium">{item.card.name}</p>
+                          <p className="text-sm text-mist">Vence dia {item.bill.due.day}</p>
+                        </div>
+                        <p className="font-semibold tabular-nums">{formatMoney(item.bill.total)}</p>
+                      </li>
+                    ))}
+                </ul>
+              ) : (
+                <p className="mt-3 text-sm text-mist">Nenhuma fatura em aberto.</p>
+              )}
+            </section>
+
+            <Timeline flow={flow} />
+
+            <QuickAddBar
+              onIncome={() => setDialog("income")}
+              onExpense={() => setDialog("expense")}
+            />
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4 pb-8 text-base">
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight">Cartões e pessoas</h1>
+              <p className="mt-1 text-sm text-mist">
+                Quanto você deve em cada cartão, as compras e quem te deve ou quem você deve.
+              </p>
+            </div>
             <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Filtrar por pessoa">
               {[["all", "Tudo"], ["mine", "Meus"], ...people.map((person) => [person, person])].map(([key, label]) => (
                 <button
@@ -268,73 +361,15 @@ export function Planner({
                 </button>
               ))}
             </div>
-
-            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-              <div className="flex flex-col gap-4">
-                <EntryList
-                  title="O que sai"
-                  total={summary.fixed}
-                  empty="Nenhum gasto fixo. Toca em + Gasto."
-                  dayLabel="Dia"
-                  entries={
-                    personFilter === "all" || personFilter === "mine"
-                      ? plan.expenses
-                      : plan.expenses.filter(() => false)
-                  }
-                  cards={ledger.cards}
-                  maxDay={maxDay}
-                  onAdd={() => setDialog("expense")}
-                  addLabel="+ Gasto"
-                  onChange={(id, patch) => updateEntry("expenses", id, patch)}
-                  onDelete={(id) => removeEntry("expenses", id)}
-                />
-                {bills.length > 0 && (personFilter === "all" || personFilter === "mine") ? (
-                  <section className="rounded-[24px] border border-line bg-surface p-4">
-                    <h2 className="text-lg font-semibold tracking-tight">Faturas deste mês</h2>
-                    <ul className="mt-3 flex flex-col gap-2">
-                      {bills.map((bill) => (
-                        <li key={bill.key} className="flex items-center justify-between gap-3 rounded-2xl bg-soft px-3 py-3">
-                          <div>
-                            <p className="font-medium">Fatura {bill.card.name}</p>
-                            <p className="text-sm text-mist">Vence dia {bill.due.day}</p>
-                          </div>
-                          <p className="font-semibold tabular-nums">{formatMoney(bill.total)}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ) : null}
-                <EntryList
-                  title="O que entra"
-                  total={summary.income}
-                  empty="Nada entra ainda. Toca em + Renda."
-                  dayLabel="Dia"
-                  entries={personFilter === "all" || personFilter === "mine" ? plan.incomes : []}
-                  maxDay={maxDay}
-                  onAdd={() => setDialog("income")}
-                  addLabel="+ Renda"
-                  onChange={(id, patch) => updateEntry("incomes", id, patch)}
-                  onDelete={(id) => removeEntry("incomes", id)}
-                />
-                <Timeline flow={flow} />
-              </div>
-              <CardsView
-                ledger={ledger}
-                today={today}
-                onUpdate={updateLedger}
-                embedded
-                personFilter={personFilter}
-                launchOpen={launchOpen}
-                onLaunchOpenChange={setLaunchOpen}
-              />
-            </div>
-
-            <QuickAddBar
-              onIncome={() => setDialog("income")}
-              onExpense={() => setDialog("expense")}
-              onCard={() => setLaunchOpen(true)}
+            <CardsView
+              ledger={ledger}
+              today={today}
+              onUpdate={updateLedger}
+              embedded
+              personFilter={personFilter}
             />
-        </div>
+          </div>
+        )}
 
         <p className="pb-4 text-sm text-mist">
           Os números ficam salvos na sua conta. Abre igual no celular e no computador.
@@ -616,18 +651,10 @@ function HeroChip({ label, value, hint }: { label: string; value: string; hint: 
   );
 }
 
-function QuickAddBar({
-  onIncome,
-  onExpense,
-  onCard,
-}: {
-  onIncome: () => void;
-  onExpense: () => void;
-  onCard: () => void;
-}) {
+function QuickAddBar({ onIncome, onExpense }: { onIncome: () => void; onExpense: () => void }) {
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:hidden">
-      <div className="mx-auto grid max-w-6xl grid-cols-3 gap-2">
+      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-2">
         <Button type="button" className="h-12 rounded-2xl text-base" onClick={onIncome}>
           <Plus aria-hidden />
           Renda
@@ -640,15 +667,6 @@ function QuickAddBar({
         >
           <Plus aria-hidden />
           Gasto
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          className="h-12 rounded-2xl border-line bg-surface text-base"
-          onClick={onCard}
-        >
-          <Plus aria-hidden />
-          Cartão
         </Button>
       </div>
     </div>
